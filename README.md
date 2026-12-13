@@ -2,31 +2,60 @@
 
 An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
 
-Status: Phase 7 (citations and reliability): independent evidence check, per-claim citation and support checks, conflict reporting, outdated-document handling and prompt-injection tests.
+Status: Phase 8 (PostgreSQL and security): login, roles, document-level permissions enforced inside retrieval, conversation history, feedback and audit logs.
 
 ## Quick start
+
+Requirements: Python 3.11+, Docker (for PostgreSQL and Qdrant).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 cp backend/.env.example backend/.env
-cd backend && uvicorn app.main:app --reload
 ```
 
-Then open http://localhost:8000/health and http://localhost:8000/docs.
+Edit `backend/.env`: set `JWT_SECRET` (the file shows how to generate one) and `GROQ_API_KEY`.
 
-Start Qdrant and PostgreSQL (Qdrant is needed from Phase 3; set `QDRANT_URL=:memory:` in `.env` to try things without Docker, data is then lost on restart):
+Start PostgreSQL and Qdrant:
 
 ```bash
 docker compose up -d
 ```
 
-Run tests from the repository root:
+Create the tables, the first administrator and the sample documents (from `backend/`):
+
+```bash
+cd backend
+alembic upgrade head
+python -m app.database.create_admin --email admin@example.com --name "Admin"
+python -m app.ingestion.seed_samples
+```
+
+Start the API:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000/docs, click "Authorize" and log in with the administrator's e-mail and password.
+
+Run the tests from the repository root (SQLite by default; set `TEST_DATABASE_URL` to run them on PostgreSQL):
 
 ```bash
 pytest
 ```
+
+## Main API routes
+
+- `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`
+- Administrators: `GET/POST /users`, `PATCH /users/{id}`, `GET/POST /departments`, `GET /admin/stats`, `GET /admin/audit-logs`
+- Documents: `GET /documents` (only those you may read), `GET /documents/{id}`, `GET /documents/{id}/file`;
+  administrators also `POST /documents` (upload), `PATCH /documents/{id}`, `PUT /documents/{id}/access`,
+  `POST /documents/{id}/reindex`, `DELETE /documents/{id}`
+- Chat: `POST /chat/ask`, `GET /chat/conversations`, `GET/DELETE /chat/conversations/{id}`, `POST /chat/messages/{id}/feedback`
+
+See `docs/security.md` for how login, roles and document permissions work.
 
 ## Layout
 
@@ -36,50 +65,25 @@ pytest
 - `tests/` automated tests
 - `docs/` architecture and evaluation notes
 
-## Try ingestion and indexing
-
-With the server running, upload a document; it is chunked, embedded and stored in Qdrant:
-
-```bash
-curl -F "file=@data/sample_documents/HR_Policy_2026.txt" -F "department=HR" http://localhost:8000/documents/upload
-```
-
-Delete it again (removes its vectors and stored file):
-
-```bash
-curl -X DELETE http://localhost:8000/documents/DOCUMENT_ID
-```
-
-The first upload downloads the embedding model (about 130 MB); the first question downloads the reranker (about 90 MB).
-If you used an earlier version, delete the old Qdrant collection (or set a new `QDRANT_COLLECTION`) and upload the documents again: Phase 6 changed the collection layout. The document routes are unauthenticated until Phase 8.
-
-## Load the sample documents
-
-From `backend/`, with Qdrant running (or `QDRANT_URL=:memory:` for a throwaway run):
-
-```bash
-python -m app.ingestion.seed_samples
-```
-
-When uploading your own documents you can pass `effective_date` (YYYY-MM-DD) and `status` (`active` or `superseded`) as form fields, or change them later:
-
-```bash
-curl -X PATCH http://localhost:8000/documents/DOCUMENT_ID/metadata -H "Content-Type: application/json" -d '{"status": "superseded"}'
-```
 
 ## Ask a question
 
-Set `GROQ_API_KEY` in `backend/.env`, then:
+With a token from `/auth/login`:
 
 ```bash
-curl -X POST http://localhost:8000/chat/ask -H "Content-Type: application/json" -d '{"question": "How many annual leave days do full-time employees get?"}'
+curl -X POST http://localhost:8000/chat/ask -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d '{"question": "How many annual leave days do full-time employees get?"}'
 ```
 
-The answer has `status` (`answered` or `insufficient_evidence`), `answer`, `claims` (each sentence with its citations), `citations` (document, page, section, quote, effective date, status), `conflicts`, `warnings` and the retrieved `sources`.
-Until Phase 8, every indexed document is visible in development, and `/chat/ask` is refused when `ENVIRONMENT` is not `development`.
+The response has `conversation_id`, `message_id` and `answer`. `answer` holds `status` (`answered` or
+`insufficient_evidence`), `answer`, `claims` (each sentence with its citations), `citations`, `conflicts`,
+`warnings`, the retrieved `sources` and the workflow `steps`. Only documents you may read are searched.
 
-Run only the fast tests (skips the one that loads the real model):
+Upload a document (administrator), choosing its department, visibility (`company`, `department` or `restricted`),
+effective date and status:
 
 ```bash
-pytest -m "not slow"
+curl -X POST http://localhost:8000/documents -H "Authorization: Bearer TOKEN" -F "file=@policy.pdf" -F "department_id=1" -F "visibility=department" -F "effective_date=2026-01-01"
 ```
+
+The first upload downloads the embedding model (about 130 MB); the first question downloads the reranker (about 90 MB).
+If you used a version before Phase 6, delete the old Qdrant collection (or set a new `QDRANT_COLLECTION`): the layout changed.

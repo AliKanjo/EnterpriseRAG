@@ -31,10 +31,16 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "company_chunks"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
-    database_url: str = "postgresql://rag:rag_password@localhost:5432/enterprise_rag"
+    database_url: str = "postgresql+psycopg://rag:rag_password@localhost:5432/enterprise_rag"
 
-    jwt_secret: str = ""
+    # Security
+    jwt_secret: str = ""                # at least 32 characters; required outside development
+    access_token_minutes: int = 60
+    cors_origins: str = "http://localhost:5173"  # comma-separated frontend origins
+
+    # Uploads
     max_upload_mb: int = 20
+    upload_dir: str = ""                # empty: <repository>/uploads
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

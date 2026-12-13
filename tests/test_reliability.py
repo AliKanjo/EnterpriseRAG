@@ -1,11 +1,6 @@
 """Phase 7: evidence check, claim verification, conflicts, outdated documents, prompt injection."""
 
-from fastapi.testclient import TestClient
-
-from app.config import get_settings
-from app.dependencies import get_llm
 from app.ingestion.models import Chunk, ChunkMetadata
-from app.main import app
 from app.rag.graph import build_graph
 from app.rag.nodes import RagNodes
 from app.rag.prompts import EVIDENCE_PROMPT, REWRITE_PROMPT, SYSTEM_PROMPT, VERIFY_PROMPT, build_context
@@ -179,33 +174,6 @@ def test_superseded_source_is_marked_in_prompt_and_warned(memory_store, fake_emb
     assert any("superseded" in w and "HR_Policy_2024.txt" in w for w in result.warnings)
 
 
-def test_metadata_route_marks_document_superseded(memory_store, fake_embedder):
-    client = TestClient(app)
-    _add(memory_store, fake_embedder, "doc_0123456789ab", LEAVE_2026)
-    response = client.patch("/documents/doc_0123456789ab/metadata", json={"status": "superseded"})
-    assert response.status_code == 200
-    hits = memory_store.search(fake_embedder.embed_query("leave"),
-                               AccessScope.for_documents("u", {"doc_0123456789ab"}))
-    assert hits[0].status == "superseded"
-    assert client.patch("/documents/doc_0123456789ab/metadata",
-                        json={"effective_date": "13/12/2026"}).status_code == 422
-    assert client.patch("/documents/doc_ffffffffffff/metadata", json={"status": "active"}).status_code == 404
-
-
-def test_upload_accepts_effective_date_and_status(tmp_path, monkeypatch):
-    from app.api import documents
-
-    monkeypatch.setattr(documents, "UPLOAD_DIR", tmp_path)
-    response = TestClient(app).post(
-        "/documents/upload",
-        files={"file": ("old.txt", b"Leave\nEmployees get 18 days of leave per year.", "text/plain")},
-        data={"department": "HR", "effective_date": "2024-01-01", "status": "superseded"},
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["status"] == "superseded" and body["preview"][0]["metadata"]["effective_date"] == "2024-01-01"
-
-
 # ---------- prompt injection ----------
 
 def test_injected_text_stays_inside_its_source_block():
@@ -214,15 +182,3 @@ def test_injected_text_stays_inside_its_source_block():
     context = build_context([evil])
     assert context.count("<source ") == 1 and context.count("</source>") == 1
     assert 'document="x\' status=\'active"' in context  # quote in a name cannot open a new attribute
-
-
-def test_api_full_chain(memory_store, fake_embedder, monkeypatch):
-    _add(memory_store, fake_embedder, "hr26", LEAVE_2026)
-    monkeypatch.setattr(get_settings(), "min_retrieval_score", 0.0)
-    llm = RoutingLLM(answers=[_claims(("You get 20 days.", "S1", "20 working days of annual leave"))],
-                     rewrite={"queries": ["annual leave entitlement"]})
-    app.dependency_overrides[get_llm] = lambda: llm
-    response = TestClient(app).post("/chat/ask", json={"question": "How many annual leave days do I get?"})
-    assert response.status_code == 200
-    assert response.json()["claims"][0]["text"] == "You get 20 days."
-    assert llm.kinds() == ["rewrite", "evidence", "answer", "verify"]

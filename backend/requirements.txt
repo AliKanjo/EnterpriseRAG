@@ -21,3 +21,11 @@ qdrant-client>=1.12
 
 # Workflow orchestration (Phase 5)
 langgraph>=0.2
+
+# Database and security (Phase 8)
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+alembic>=1.13
+pwdlib[argon2]>=0.2
+pyjwt>=2.9
+email-validator>=2.2

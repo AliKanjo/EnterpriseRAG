@@ -95,3 +95,15 @@ graph TD
   (with everything on: rewrite, evidence check, answer, verification = 4 calls, plus up to 2 more on retries).
 
 This file will be expanded phase by phase.
+
+## PostgreSQL and security (Phase 8)
+
+Tables: `users`, `departments`, `documents`, `document_access` (explicit grants), `conversations`, `messages`
+(assistant messages keep the full answer as JSON), `feedback`, `audit_logs`. Roles are a column on `users`
+(`admin` or `employee`). Schema changes go through Alembic migrations in `backend/migrations/`.
+
+Upload flow: the request validates and stores the file and creates the `documents` row (`queued`); a background
+task extracts, chunks, embeds and indexes it and sets `indexed` or `failed`.
+
+Question flow: the logged-in user's readable document ids are read from PostgreSQL for every question and become
+the Qdrant filter. Details are in `docs/security.md`.

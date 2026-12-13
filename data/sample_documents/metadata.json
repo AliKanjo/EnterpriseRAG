@@ -1,9 +1,44 @@
 {
-  "HR_Policy_2026.txt": {"department": "HR", "effective_date": "2026-01-01", "status": "active"},
-  "HR_Policy_2024.txt": {"department": "HR", "effective_date": "2024-01-01", "status": "superseded"},
-  "Remote_Work_Guidelines_2026.txt": {"department": "HR", "effective_date": "2026-03-01", "status": "active"},
-  "Benefits_Overview_2026.txt": {"department": "HR", "effective_date": "2026-01-01", "status": "active"},
-  "IT_Security_Guide.txt": {"department": "IT", "effective_date": "2026-02-01", "status": "active"},
-  "Finance_Expense_Policy.txt": {"department": "Finance", "effective_date": "2026-01-15", "status": "active"},
-  "Travel_FAQ.txt": {"department": "Finance", "effective_date": "2026-01-15", "status": "active"}
+  "HR_Policy_2026.txt": {
+    "department": "HR",
+    "effective_date": "2026-01-01",
+    "status": "active",
+    "visibility": "department"
+  },
+  "HR_Policy_2024.txt": {
+    "department": "HR",
+    "effective_date": "2024-01-01",
+    "status": "superseded",
+    "visibility": "department"
+  },
+  "Remote_Work_Guidelines_2026.txt": {
+    "department": "HR",
+    "effective_date": "2026-03-01",
+    "status": "active",
+    "visibility": "department"
+  },
+  "Benefits_Overview_2026.txt": {
+    "department": "HR",
+    "effective_date": "2026-01-01",
+    "status": "active",
+    "visibility": "company"
+  },
+  "IT_Security_Guide.txt": {
+    "department": "IT",
+    "effective_date": "2026-02-01",
+    "status": "active",
+    "visibility": "company"
+  },
+  "Finance_Expense_Policy.txt": {
+    "department": "Finance",
+    "effective_date": "2026-01-15",
+    "status": "active",
+    "visibility": "department"
+  },
+  "Travel_FAQ.txt": {
+    "department": "Finance",
+    "effective_date": "2026-01-15",
+    "status": "active",
+    "visibility": "department"
+  }
 }
