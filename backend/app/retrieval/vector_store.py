@@ -39,10 +39,17 @@ class SearchHit:
 
 
 def make_client(url: str) -> QdrantClient:
-    """':memory:' gives a temporary in-process database (tests); otherwise a server URL."""
+    """Where the vectors live, from QDRANT_URL:
+
+    - 'http://...' or 'https://...': a Qdrant server (Docker or cloud);
+    - ':memory:': a temporary in-process database (tests);
+    - anything else: a folder on this computer, used without a server (one process at a time).
+    """
     if url == ":memory:":
         return QdrantClient(location=":memory:")
-    return QdrantClient(url=url)
+    if url.startswith(("http://", "https://")):
+        return QdrantClient(url=url)
+    return QdrantClient(path=url)
 
 
 def _sparse_document_vector(text: str) -> models.SparseVector:

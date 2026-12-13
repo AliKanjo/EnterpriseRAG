@@ -58,6 +58,7 @@ def main() -> None:
         for document in db.scalars(select(Document).order_by(Document.filename)):
             print(f"{document.filename}: {document.processing_status}, {document.chunk_count} chunks, "
                   f"{document.visibility}, {document.status}")
+    store.client.close()
 
 
 if __name__ == "__main__":

@@ -17,6 +17,21 @@ cp backend/.env.example backend/.env
 
 Edit `backend/.env`: set `JWT_SECRET` (the file shows how to generate one) and `GROQ_API_KEY`.
 
+### Without Docker
+
+If Docker is not installed, use SQLite and a local Qdrant folder instead. In `backend/.env` set:
+
+```
+DATABASE_URL=sqlite:///rag.db
+QDRANT_URL=qdrant_data
+```
+
+Skip `docker compose up -d` and continue with the next step; both are created inside `backend/`.
+Only one program can use the `qdrant_data` folder at a time, so stop the API before running
+`seed_samples`. PostgreSQL and a Qdrant server are recommended for real use.
+
+### With Docker
+
 Start PostgreSQL and Qdrant:
 
 ```bash

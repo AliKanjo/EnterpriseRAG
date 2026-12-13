@@ -100,3 +100,19 @@ def test_real_model_finds_answer_without_shared_words():
 
     hits = store.search(embedder.embed_query("How many days can I stay home when I am ill?"), scope, top_k=3)
     assert hits[0].section == "4.3 Sick Leave"
+
+
+def test_folder_mode_keeps_vectors_between_runs(tmp_path, fake_embedder):
+    folder = str(tmp_path / "qdrant_data")
+    embedder = fake_embedder
+    store = VectorStore(make_client(folder), "chunks", embedder.dimension)
+    store.ensure_collection()
+    chunk = Chunk(chunk_id="doc_a_c0000", text="Annual leave is 20 days.",
+                  metadata=ChunkMetadata(document="a.txt", document_id="doc_a", page=None, department="HR",
+                                         section=None, chunk_index=0))
+    index_document([chunk], embedder, store)
+    store.client.close()
+
+    reopened = VectorStore(make_client(folder), "chunks", embedder.dimension)
+    assert reopened.list_document_ids() == {"doc_a"}
+    reopened.client.close()
