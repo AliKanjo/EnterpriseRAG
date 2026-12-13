@@ -5,7 +5,8 @@ Metrics: Recall@K, Precision@K, MRR/NDCG, faithfulness, answer relevancy, citati
 
 ## Current set
 
-`data/eval/questions.jsonl`: 27 questions over the 3 sample documents (18 answerable, 3 multi-document, 6 unanswerable).
+`data/eval/questions.jsonl`: 37 questions over 7 sample documents: 21 answerable, 3 multi-document, 2 conflicting, 1 outdated, 2 prompt-injection, 8 unanswerable (including near-misses such as intern vacation days).
+The documents include a superseded 2024 HR policy, a remote-work guideline that contradicts the 2026 HR policy, a travel FAQ with an injected instruction, and a benefits overview that mentions leave without stating it.
 Each answerable question names the document and section that should be retrieved.
 
 Run (from `backend/`):
@@ -57,3 +58,35 @@ evidence and the refuse-or-answer decision stays on semantic similarity (`MIN_RE
 ### Not measured yet
 
 LLM query rewriting (needs the Groq key) and answer quality.
+
+
+## Phase 7 retrieval results (2026-12-13, harder set)
+
+37 questions, top-5. "Right section first" is Recall@1; "all sections found" is full recall@5.
+
+- Semantic only: Recall@1 0.90, Recall@5 0.98, all sections found 0.97, MRR 0.94.
+- Hybrid: identical to semantic.
+- Hybrid + reranker (the app's default): Recall@1 0.93, Recall@5 1.00, all sections found 1.00, MRR 0.96.
+
+On this set the reranker helps: it finds both sections of every multi-document question. Hybrid still adds
+nothing measurable (no exact-code questions where semantic search fails yet).
+
+Superseded documents: without special handling, the 2024 HR policy ranked above the 2026 one for "How many
+paid sick days do I have?". Moving superseded documents behind active ones *within* the top 5 fixed this (Recall@1 for
+the default setup went from 0.90 to 0.93) while the question about the 2024 policy still finds it (rank 4). Moving
+them behind *all* active candidates pushed the 2024 policy out of the top 5, so that was rejected.
+
+Refusal: the similarity score can no longer separate the two groups. The highest unanswerable question
+("What is the parental leave policy?", 0.691) scores above the lowest answerable one (0.641). This is why
+Phase 7 adds an independent LLM evidence check: the score gate (0.55) only removes clearly unrelated
+questions, and the evidence check decides the rest.
+
+## Answer evaluation (needs the Groq key)
+
+```bash
+python -m app.evaluation.answer_eval
+```
+
+Runs all questions through the full workflow and checks: refusal of unanswerable questions, citation from an
+expected section, expected content in the answer, injected text not repeated, conflicts reported, outdated
+warnings shown. Not run yet: no Groq key was available while building Phase 7.

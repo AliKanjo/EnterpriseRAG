@@ -25,6 +25,7 @@ from app.security.access import AccessScope
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCUMENTS = ROOT / "data" / "sample_documents"
+METADATA = DOCUMENTS / "metadata.json"
 QUESTIONS = ROOT / "data" / "eval" / "questions.jsonl"
 
 
@@ -46,9 +47,14 @@ def build_store(embedder: Embedder) -> tuple[VectorStore, AccessScope]:
     store = VectorStore(make_client(":memory:"), "eval", embedder.dimension)
     store.ensure_collection()
     ids = []
+    metadata = json.loads(METADATA.read_text()) if METADATA.exists() else {}
     for number, path in enumerate(sorted(DOCUMENTS.glob("*.txt")), start=1):
         document_id = f"doc_{number:03d}"
-        chunks = ingest_file(path, document=path.name, document_id=document_id, department="eval")
+        info = metadata.get(path.name, {})
+        chunks = ingest_file(
+            path, document=path.name, document_id=document_id, department=info.get("department", "eval"),
+            effective_date=info.get("effective_date"), status=info.get("status", "active"),
+        )
         index_document(chunks, embedder, store)
         ids.append(document_id)
     return store, AccessScope.for_documents("evaluator", ids)

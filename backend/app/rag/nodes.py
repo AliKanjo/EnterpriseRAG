@@ -201,6 +201,11 @@ class RagNodes:
                 hits.sort(key=lambda h: h.rerank_score, reverse=True)
             else:
                 hits = sorted(hits, key=lambda h: h.score, reverse=True)
+            # Superseded documents keep their place in the top results (they can answer questions
+            # about old rules), but within the top K they come after active ones, so the current
+            # policy is read first.
+            window = sorted(hits[: self.top_k], key=lambda h: h.status == "superseded")
+            hits = window + hits[self.top_k :]
             ranked_lists.append(hits)
 
         selected = _round_robin(ranked_lists, self.top_k)

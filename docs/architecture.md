@@ -64,4 +64,34 @@ Limits: at most 2 retrieval attempts and 2 generation attempts, so the graph alw
 - Metadata filter: `department` can be passed to `/chat/ask`; it is added to the Qdrant filter.
 - Collections from before Phase 6 must be re-created (the app detects the old layout and says so).
 
+## Reliability (Phase 7)
+
+```mermaid
+graph TD
+    rerank -- "score >= MIN_RETRIEVAL_SCORE" --> check_evidence
+    rerank -- weak --> retry_or_abstain[rewrite_query once, then abstain]
+    check_evidence -- sufficient --> generate
+    check_evidence -- insufficient --> retry_or_abstain
+    generate --> check_citations
+    check_citations -- "every claim has a real quote" --> verify_claims
+    check_citations -- otherwise --> regenerate[generate again once with feedback, then abstain]
+    verify_claims -- "all claims supported" --> respond
+    verify_claims -- otherwise --> regenerate
+```
+
+- Independent evidence check (`check_evidence`): a separate LLM call that only judges whether the passages contain
+  the answer. It never writes the answer, and the generator's own confidence is never used as proof.
+- Claims: the answer is a list of one-sentence claims, each with its own citations. `check_citations` checks in code
+  that every claim quotes a retrieved source word for word. `verify_claims` asks the LLM whether each quote actually
+  states its claim (a real quote can still be misused). A claim missing from the verifier's reply counts as unsupported.
+- Conflicts: the generator lists disagreements between sources; only conflicts naming at least two retrieved sources
+  are kept. The answer then states each position with its citation and a warning is added.
+- Outdated documents: documents have `effective_date` and `status` (`active` or `superseded`), set at upload or with
+  `PATCH /documents/{id}/metadata`. The prompt shows both for every source; superseded documents are ranked after
+  active ones within the top K; citing a superseded document adds a warning.
+- Prompt injection: source text and attribute values cannot close or fake a `<source>` block; the prompts state that
+  sources are data. Model behaviour on injected text is measured by the `injection` questions of the answer evaluation.
+- `EVIDENCE_CHECK` and `CLAIM_VERIFICATION` can be switched off; a question then costs fewer LLM calls
+  (with everything on: rewrite, evidence check, answer, verification = 4 calls, plus up to 2 more on retries).
+
 This file will be expanded phase by phase.
