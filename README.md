@@ -2,7 +2,7 @@
 
 An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
 
-Status: Phase 2 (document ingestion): PDF, DOCX and TXT are extracted, cleaned and chunked with source metadata.
+Status: Phase 3 (embeddings and Qdrant): uploaded documents are chunked, embedded with `BAAI/bge-small-en-v1.5` and stored in Qdrant with their source metadata.
 
 ## Quick start
 
@@ -16,7 +16,7 @@ cd backend && uvicorn app.main:app --reload
 
 Then open http://localhost:8000/health and http://localhost:8000/docs.
 
-Start Qdrant and PostgreSQL (needed from Phase 3):
+Start Qdrant and PostgreSQL (Qdrant is needed from Phase 3; set `QDRANT_URL=:memory:` in `.env` to try things without Docker, data is then lost on restart):
 
 ```bash
 docker compose up -d
@@ -36,12 +36,24 @@ pytest
 - `tests/` automated tests
 - `docs/` architecture and evaluation notes
 
-## Try the ingestion (Phase 2)
+## Try ingestion and indexing
 
-With the server running, upload a document and see its chunks and metadata:
+With the server running, upload a document; it is chunked, embedded and stored in Qdrant:
 
 ```bash
 curl -F "file=@data/sample_documents/HR_Policy_2026.txt" -F "department=HR" http://localhost:8000/documents/upload
 ```
 
-Uploads are not stored in a database or searchable yet (Phases 3 and 8); the endpoint is also unauthenticated until Phase 8.
+Delete it again (removes its vectors and stored file):
+
+```bash
+curl -X DELETE http://localhost:8000/documents/DOCUMENT_ID
+```
+
+The first upload downloads the embedding model (about 130 MB). The document routes are unauthenticated until Phase 8.
+
+Run only the fast tests (skips the one that loads the real model):
+
+```bash
+pytest -m "not slow"
+```

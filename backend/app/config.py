@@ -12,7 +12,10 @@ class Settings(BaseSettings):
     llm_provider: str = "groq"
     groq_api_key: str = ""
 
+    # Use ":memory:" for tests and quick experiments without a server.
     qdrant_url: str = "http://localhost:6333"
+    qdrant_collection: str = "company_chunks"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
     database_url: str = "postgresql://rag:rag_password@localhost:5432/enterprise_rag"
 
     jwt_secret: str = ""
