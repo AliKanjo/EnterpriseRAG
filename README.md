@@ -2,7 +2,7 @@
 
 An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
 
-Status: Phase 5 (LangGraph workflow): questions run through a controlled graph (validate, analyze, retrieve, rerank, evidence check, generate, citation check) and are answered with verified citations or refused.
+Status: Phase 6 (advanced retrieval): hybrid search, cross-encoder reranking, LLM query rewriting, multi-document retrieval and department filtering, inside the LangGraph workflow.
 
 ## Quick start
 
@@ -50,7 +50,8 @@ Delete it again (removes its vectors and stored file):
 curl -X DELETE http://localhost:8000/documents/DOCUMENT_ID
 ```
 
-The first upload downloads the embedding model (about 130 MB). The document routes are unauthenticated until Phase 8.
+The first upload downloads the embedding model (about 130 MB); the first question downloads the reranker (about 90 MB).
+If you used an earlier version, delete the old Qdrant collection (or set a new `QDRANT_COLLECTION`) and upload the documents again: Phase 6 changed the collection layout. The document routes are unauthenticated until Phase 8.
 
 ## Ask a question
 

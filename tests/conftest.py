@@ -56,3 +56,12 @@ def _override_dependencies(fake_embedder, memory_store):
     app.dependency_overrides[get_vector_store] = lambda: memory_store
     yield
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_reranker():
+    """API tests run without the cross-encoder unless a test adds one."""
+    from app.dependencies import get_reranker
+
+    app.dependency_overrides[get_reranker] = lambda: None
+    yield

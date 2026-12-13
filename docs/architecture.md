@@ -49,6 +49,19 @@ graph TD
 ```
 
 Limits: at most 2 retrieval attempts and 2 generation attempts, so the graph always ends.
-`analyze` and `rerank` are simple for now; Phase 6 adds LLM query rewriting and a cross-encoder.
+
+## Advanced retrieval (Phase 6)
+
+- Hybrid search: each chunk has a dense vector (`dense`) and a keyword vector (`sparse`, BM25-style term
+  weights with Qdrant's IDF). Both searches run with the same access filter and are merged with Reciprocal
+  Rank Fusion. The `score` kept on each hit is still the semantic similarity.
+- Query rewriting (`analyze`): the LLM turns the question into 1 to 3 search queries (one per topic), searched
+  together with the original question. If the call fails, only the original question is searched. Rewriting
+  never changes the access scope.
+- Multi-document: each query's results are reranked against that query, and the final top-K takes the best
+  result of each query in turn, so a question about two topics keeps evidence for both.
+- Reranking: a cross-encoder orders the candidates. Its score is not used to refuse (see docs/evaluation.md).
+- Metadata filter: `department` can be passed to `/chat/ask`; it is added to the Qdrant filter.
+- Collections from before Phase 6 must be re-created (the app detects the old layout and says so).
 
 This file will be expanded phase by phase.

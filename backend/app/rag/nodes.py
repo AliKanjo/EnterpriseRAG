@@ -1,5 +1,6 @@
 """One function per step of the workflow. Each takes the state and returns the changes."""
 
+import dataclasses
 import re
 
 from pydantic import ValidationError
@@ -7,9 +8,10 @@ from pydantic import ValidationError
 from app.ingestion.embeddings import Embedder
 from app.llm.client import LLMClient, LLMError
 from app.rag.citations import quote_in_source
-from app.rag.prompts import SYSTEM_PROMPT, build_user_message, source_ids
+from app.rag.prompts import REWRITE_PROMPT, SYSTEM_PROMPT, build_user_message, source_ids
 from app.rag.schemas import Citation, LLMOutput, RagAnswer, RetrievedSource
 from app.rag.state import RagState
+from app.retrieval.reranker import Reranker
 from app.retrieval.vector_store import SearchHit, VectorStore
 
 NO_EVIDENCE = (
@@ -28,7 +30,8 @@ _FILLER = {
 def _sources(hits: list[SearchHit]) -> list[RetrievedSource]:
     return [
         RetrievedSource(
-            source_id=sid, chunk_id=h.chunk_id, document=h.document, page=h.page, section=h.section, score=h.score
+            source_id=sid, chunk_id=h.chunk_id, document=h.document, page=h.page, section=h.section,
+            score=h.score, rerank_score=h.rerank_score,
         )
         for sid, h in zip(source_ids(hits), hits)
     ]
@@ -36,6 +39,39 @@ def _sources(hits: list[SearchHit]) -> list[RetrievedSource]:
 
 def _step(state: RagState, name: str) -> list[str]:
     return [*state.get("steps", []), name]
+
+
+def _dedupe(queries: list[str]) -> list[str]:
+    seen, result = set(), []
+    for query in queries:
+        key = query.lower().strip()
+        if key and key not in seen:
+            seen.add(key)
+            result.append(query)
+    return result
+
+
+def _strength(hit: SearchHit) -> float:
+    """Evidence strength used for the refuse-or-answer decision: semantic similarity.
+
+    The cross-encoder score is used only for ordering. Measured on data/eval it is a poor
+    refusal signal: it gave scores near 0 to several correct passages (docs/evaluation.md).
+    """
+    return hit.score
+
+
+def _round_robin(ranked_lists: list[list[SearchHit]], limit: int) -> list[SearchHit]:
+    """Take the 1st result of each list, then the 2nd of each, ... skipping duplicates."""
+    selected: list[SearchHit] = []
+    seen: set[str] = set()
+    depth = 0
+    while len(selected) < limit and any(depth < len(hits) for hits in ranked_lists):
+        for hits in ranked_lists:
+            if depth < len(hits) and hits[depth].chunk_id not in seen and len(selected) < limit:
+                seen.add(hits[depth].chunk_id)
+                selected.append(hits[depth])
+        depth += 1
+    return selected
 
 
 class RagNodes:
@@ -47,15 +83,23 @@ class RagNodes:
         store: VectorStore,
         llm: LLMClient,
         *,
+        reranker: Reranker | None = None,
         top_k: int = 5,
+        candidates: int = 20,
         min_score: float = 0.55,
+        hybrid: bool = True,
+        query_rewriting: bool = False,
         max_retrieval_attempts: int = 2,
         max_generation_attempts: int = 2,
     ):
         self.embedder = embedder
         self.store = store
         self.llm = llm
+        self.reranker = reranker
         self.top_k = top_k
+        self.candidates = max(candidates, top_k)
+        self.hybrid = hybrid
+        self.query_rewriting = query_rewriting
         self.min_score = min_score
         self.max_retrieval_attempts = max_retrieval_attempts
         self.max_generation_attempts = max_generation_attempts
@@ -73,9 +117,17 @@ class RagNodes:
         return changes
 
     def analyze(self, state: RagState) -> dict:
-        """Prepare the search query. Phase 6 adds LLM query rewriting here."""
+        """Build the search queries: the question itself, plus LLM rewrites when enabled.
+
+        Rewrites help with different wording and with questions about several topics
+        (one query per topic). They only change what is searched, never who may see what:
+        the access scope stays the one from the request.
+        """
+        queries = [state["question"]]
+        if self.query_rewriting:
+            queries += self._rewrite(state["question"])
         return {
-            "query": state["question"],
+            "queries": _dedupe(queries),
             "retrieval_attempts": 0,
             "generation_attempts": 0,
             "hits": [],
@@ -83,26 +135,65 @@ class RagNodes:
             "steps": _step(state, "analyze"),
         }
 
+    def _rewrite(self, question: str) -> list[str]:
+        try:
+            reply = self.llm.generate_json(REWRITE_PROMPT, f"Question: {question}")
+        except LLMError:
+            return []  # rewriting is an extra; the original question is still searched
+        raw = reply.get("queries") if isinstance(reply, dict) else None
+        if not isinstance(raw, list):
+            return []
+        return [q.strip()[:200] for q in raw if isinstance(q, str) and q.strip()][:3]
+
     def retrieve(self, state: RagState) -> dict:
-        """Search only the user's documents. Keep the better of this and any earlier attempt."""
-        hits = self.store.search(self.embedder.embed_query(state["query"]), state["scope"], top_k=self.top_k)
-        best = hits[0].score if hits else 0.0
-        changes: dict = {"retrieval_attempts": state["retrieval_attempts"] + 1, "steps": _step(state, "retrieve")}
-        if best > state.get("best_score", 0.0) or not state.get("hits"):
-            changes.update(hits=hits, best_score=best)
-        return changes
+        """Search only the user's documents, once per query."""
+        results = []
+        for query in state["queries"]:
+            results.append(
+                self.store.search(
+                    self.embedder.embed_query(query),
+                    state["scope"],
+                    top_k=self.candidates,
+                    department=state.get("department"),
+                    query_text=query if self.hybrid else None,
+                )
+            )
+        return {
+            "candidates": results,
+            "retrieval_attempts": state["retrieval_attempts"] + 1,
+            "steps": _step(state, "retrieve"),
+        }
 
     def rerank(self, state: RagState) -> dict:
-        """Order the evidence. Phase 6 replaces this with a cross-encoder."""
-        hits = sorted(state["hits"], key=lambda h: h.score, reverse=True)
-        return {"hits": hits, "steps": _step(state, "rerank")}
+        """Order candidates (cross-encoder if available), then pick the final evidence.
+
+        Each query's results are scored against that query, and the final list takes
+        the best result of each query in turn, so a question about two topics keeps
+        evidence for both. The better of this attempt and an earlier one is kept.
+        """
+        ranked_lists = []
+        for query, hits in zip(state["queries"], state["candidates"]):
+            if self.reranker and hits:
+                scores = self.reranker.score(query, [h.text for h in hits])
+                hits = [dataclasses.replace(h, rerank_score=s) for h, s in zip(hits, scores)]
+                hits.sort(key=lambda h: h.rerank_score, reverse=True)
+            else:
+                hits = sorted(hits, key=lambda h: h.score, reverse=True)
+            ranked_lists.append(hits)
+
+        selected = _round_robin(ranked_lists, self.top_k)
+        strength = max((_strength(h) for h in selected), default=0.0)
+        changes: dict = {"steps": _step(state, "rerank")}
+        if strength > state.get("best_score", 0.0) or not state.get("hits"):
+            changes.update(hits=selected, best_score=strength)
+        return changes
 
     def rewrite_query(self, state: RagState) -> dict:
-        """Retry with a keyword-only version of the question (Phase 6: LLM rewriting)."""
+        """Retry with a keyword-only version of the question."""
         words = re.findall(r"[A-Za-z0-9'-]+", state["question"])
         keywords = [w for w in words if w.lower() not in _FILLER]
         query = " ".join(keywords) or state["question"]
-        return {"query": query, "steps": _step(state, "rewrite_query")}
+        return {"queries": [query], "steps": _step(state, "rewrite_query")}
 
     def generate(self, state: RagState) -> dict:
         """Ask the LLM for an answer using only the retrieved evidence."""

@@ -155,10 +155,11 @@ def test_groq_client_requires_key():
 
 def test_summarise_metrics_and_threshold():
     results = [
-        QuestionResult("a", "answerable", 1, 0.8),
-        QuestionResult("b", "answerable", 2, 0.7),
-        QuestionResult("c", "unanswerable", None, 0.5),
+        QuestionResult("a", "answerable", 1, 1, 1, 0.8),
+        QuestionResult("b", "multi_document", 2, 1, 2, 0.7),
+        QuestionResult("c", "unanswerable", None, 0, 0, 0.5),
     ]
     summary = summarise(results)
     assert summary["recall@1"] == 0.5 and summary["mrr"] == 0.75
+    assert summary["recall@5"] == 0.75 and summary["full_recall@5"] == 0.5
     assert summary["best_threshold_accuracy"] == 1.0

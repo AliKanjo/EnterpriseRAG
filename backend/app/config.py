@@ -15,7 +15,13 @@ class Settings(BaseSettings):
 
     # Retrieval and answering
     retrieval_top_k: int = 5
-    # Below this similarity the question is refused without calling the LLM.
+    retrieval_candidates: int = 20      # chunks fetched per query before reranking
+    hybrid_search: bool = True          # semantic + keyword search
+    query_rewriting: bool = True        # extra LLM call that rewrites the question into search queries
+    reranker_enabled: bool = True
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"  # orders evidence only
+    # Evidence threshold (semantic similarity of the best passage): below it the question
+    # is refused without calling the LLM.
     # Calibrated on data/eval (see docs/evaluation.md); re-check when documents change.
     min_retrieval_score: float = 0.55
 

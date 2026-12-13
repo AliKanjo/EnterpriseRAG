@@ -6,6 +6,7 @@ from app.rag.citations import quote_in_source  # noqa: F401  (re-exported for ca
 from app.rag.graph import build_graph
 from app.rag.nodes import NO_EVIDENCE, RagNodes  # noqa: F401
 from app.rag.schemas import RagAnswer
+from app.retrieval.reranker import Reranker
 from app.retrieval.vector_store import VectorStore
 from app.security.access import AccessScope
 
@@ -17,9 +18,19 @@ def answer_question(
     embedder: Embedder,
     store: VectorStore,
     llm: LLMClient,
+    reranker: Reranker | None = None,
+    department: str | None = None,
     top_k: int = 5,
+    candidates: int = 20,
     min_score: float = 0.55,
+    hybrid: bool = True,
+    query_rewriting: bool = False,
 ) -> RagAnswer:
-    nodes = RagNodes(embedder, store, llm, top_k=top_k, min_score=min_score)
-    final_state = build_graph(nodes).invoke({"question": question, "scope": scope, "steps": []})
+    nodes = RagNodes(
+        embedder, store, llm, reranker=reranker, top_k=top_k, candidates=candidates, min_score=min_score,
+        hybrid=hybrid, query_rewriting=query_rewriting,
+    )
+    final_state = build_graph(nodes).invoke(
+        {"question": question, "scope": scope, "department": department, "steps": []}
+    )
     return final_state["result"]

@@ -15,12 +15,14 @@ class RagState(TypedDict, total=False):
     # Input
     question: str
     scope: AccessScope
+    department: str | None          # optional metadata filter
 
     # Working data
-    query: str                      # text sent to the vector search (may be rewritten on retry)
+    queries: list[str]              # search queries (original question + rewrites)
     retrieval_attempts: int
-    hits: list[SearchHit]
-    best_score: float
+    candidates: list[list[SearchHit]]  # search results, one list per query
+    hits: list[SearchHit]           # final evidence after reranking (best attempt so far)
+    best_score: float               # evidence strength of `hits` (rerank score, or similarity)
     generation_attempts: int
     feedback: str                   # note to the LLM after a failed citation check
     llm_output: LLMOutput

@@ -7,12 +7,23 @@ from fastapi import HTTPException
 from app.config import get_settings
 from app.ingestion.embeddings import Embedder, SentenceTransformerEmbedder
 from app.llm.client import GroqClient, LLMClient
+from app.retrieval.reranker import CrossEncoderReranker, Reranker
 from app.retrieval.vector_store import VectorStore, make_client
 
 
 @lru_cache
 def get_embedder() -> Embedder:
     return SentenceTransformerEmbedder(get_settings().embedding_model)
+
+
+@lru_cache
+def _load_reranker(model_name: str) -> Reranker:
+    return CrossEncoderReranker(model_name)
+
+
+def get_reranker() -> Reranker | None:
+    settings = get_settings()
+    return _load_reranker(settings.reranker_model) if settings.reranker_enabled else None
 
 
 @lru_cache

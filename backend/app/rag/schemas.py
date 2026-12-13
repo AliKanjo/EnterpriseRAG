@@ -38,6 +38,7 @@ class RetrievedSource(BaseModel):
     page: int | None
     section: str | None
     score: float
+    rerank_score: float | None = None
 
 
 class RagAnswer(BaseModel):

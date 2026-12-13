@@ -50,3 +50,14 @@ def build_context(hits: list[SearchHit]) -> str:
 
 def build_user_message(question: str, hits: list[SearchHit]) -> str:
     return f"Sources:\n\n{build_context(hits)}\n\nQuestion: {question}"
+
+
+REWRITE_PROMPT = """You turn an employee's question into search queries for a search over company documents.
+
+Rules:
+1. Return 1 to 3 short search queries.
+2. If the question asks about several different topics, write one query per topic.
+3. Use words a company policy would likely use (for example "annual leave" for "vacation").
+4. Do not answer the question. Do not add topics that are not in the question.
+
+Return only a JSON object: {"queries": ["query one", "query two"]}"""

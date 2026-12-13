@@ -1,5 +1,11 @@
-"""Retrieval evaluation: Recall@K, MRR and how well the score separates
-answerable from unanswerable questions.
+"""Retrieval evaluation.
+
+Runs the same retrieve + rerank steps the app uses (without the LLM) and reports:
+- Recall@1: the first result is relevant.
+- Recall@K: share of the expected sections found in the top K (averaged).
+- Full recall@K: all expected sections found (matters for multi-document questions).
+- MRR: 1 / position of the first relevant result, averaged.
+- How well the evidence score separates answerable from unanswerable questions.
 
 Run from the backend folder:
     python -m app.evaluation.retrieval_eval
@@ -11,7 +17,9 @@ from pathlib import Path
 
 from app.ingestion.embeddings import Embedder, SentenceTransformerEmbedder
 from app.ingestion.pipeline import ingest_file
+from app.rag.nodes import RagNodes
 from app.retrieval.indexing import index_document
+from app.retrieval.reranker import Reranker
 from app.retrieval.vector_store import VectorStore, make_client
 from app.security.access import AccessScope
 
@@ -24,8 +32,10 @@ QUESTIONS = ROOT / "data" / "eval" / "questions.jsonl"
 class QuestionResult:
     id: str
     category: str
-    rank: int | None  # 1-based position of the first relevant chunk, None if not in top K
-    top_score: float
+    rank: int | None        # 1-based position of the first relevant chunk, None if not in top K
+    found: int              # how many expected sections appear in the top K
+    expected: int           # how many expected sections the question has
+    evidence: float         # evidence score the pipeline would use for its decision
 
 
 def load_questions(path: Path = QUESTIONS) -> list[dict]:
@@ -44,32 +54,47 @@ def build_store(embedder: Embedder) -> tuple[VectorStore, AccessScope]:
     return store, AccessScope.for_documents("evaluator", ids)
 
 
-def evaluate(embedder: Embedder, k: int = 5) -> list[QuestionResult]:
-    store, scope = build_store(embedder)
+def evaluate(
+    embedder: Embedder,
+    *,
+    reranker: Reranker | None = None,
+    hybrid: bool = False,
+    k: int = 5,
+    store_and_scope: tuple[VectorStore, AccessScope] | None = None,
+) -> list[QuestionResult]:
+    store, scope = store_and_scope or build_store(embedder)
+    nodes = RagNodes(embedder, store, llm=None, reranker=reranker, top_k=k, hybrid=hybrid)
     results = []
     for q in load_questions():
-        hits = store.search(embedder.embed_query(q["question"]), scope, top_k=k)
+        state: dict = {"question": q["question"], "scope": scope, "steps": []}
+        state.update(nodes.analyze(state))
+        state.update(nodes.retrieve(state))
+        state.update(nodes.rerank(state))
+        hits = state["hits"]
         expected = {tuple(pair) for pair in q["expected"]}
-        rank = next((i for i, h in enumerate(hits, 1) if (h.document, h.section) in expected), None)
-        results.append(QuestionResult(q["id"], q["category"], rank, hits[0].score if hits else 0.0))
+        keys = [(h.document, h.section) for h in hits]
+        rank = next((i for i, key in enumerate(keys, 1) if key in expected), None)
+        found = len(expected & set(keys))
+        results.append(QuestionResult(q["id"], q["category"], rank, found, len(expected), state["best_score"]))
     return results
 
 
 def summarise(results: list[QuestionResult], k: int = 5) -> dict:
-    answerable = [r for r in results if r.category == "answerable"]
+    answerable = [r for r in results if r.category != "unanswerable"]
     unanswerable = [r for r in results if r.category == "unanswerable"]
     summary = {
-        f"recall@1": sum(r.rank == 1 for r in answerable) / len(answerable),
-        f"recall@{k}": sum(r.rank is not None for r in answerable) / len(answerable),
+        "questions": len(results),
+        "recall@1": sum(r.rank == 1 for r in answerable) / len(answerable),
+        f"recall@{k}": sum(r.found / r.expected for r in answerable) / len(answerable),
+        f"full_recall@{k}": sum(r.found == r.expected for r in answerable) / len(answerable),
         "mrr": sum(1 / r.rank for r in answerable if r.rank) / len(answerable),
-        "answerable_top_score_min": min(r.top_score for r in answerable),
-        "unanswerable_top_score_max": max(r.top_score for r in unanswerable) if unanswerable else None,
+        "answerable_evidence_min": min(r.evidence for r in answerable),
+        "unanswerable_evidence_max": max(r.evidence for r in unanswerable) if unanswerable else None,
     }
-    # Pick the score threshold that classifies the most questions correctly
-    # (answerable must be >= threshold, unanswerable must be below it).
+    # Threshold that classifies the most questions correctly (answerable >= t > unanswerable).
     best = (0.0, -1)
-    for t in sorted({r.top_score for r in results}):
-        correct = sum(r.top_score >= t for r in answerable) + sum(r.top_score < t for r in unanswerable)
+    for t in sorted({r.evidence for r in results}):
+        correct = sum(r.evidence >= t for r in answerable) + sum(r.evidence < t for r in unanswerable)
         if correct > best[1]:
             best = (t, correct)
     summary["best_threshold"] = best[0]
@@ -78,10 +103,23 @@ def summarise(results: list[QuestionResult], k: int = 5) -> dict:
 
 
 def main() -> None:
-    results = evaluate(SentenceTransformerEmbedder())
-    for r in results:
-        print(f"{r.id} {r.category:<13} rank={r.rank} top_score={r.top_score:.3f}")
-    print(json.dumps(summarise(results), indent=2))
+    from app.config import get_settings
+    from app.retrieval.reranker import CrossEncoderReranker
+
+    embedder = SentenceTransformerEmbedder()
+    store_and_scope = build_store(embedder)
+    reranker = CrossEncoderReranker(get_settings().reranker_model)
+    configs = {
+        "semantic": dict(hybrid=False, reranker=None),
+        "hybrid": dict(hybrid=True, reranker=None),
+        "hybrid+rerank": dict(hybrid=True, reranker=reranker),
+    }
+    for name, options in configs.items():
+        results = evaluate(embedder, store_and_scope=store_and_scope, **options)
+        print(f"\n=== {name} ===")
+        for r in results:
+            print(f"{r.id} {r.category:<14} rank={r.rank} found={r.found}/{r.expected} evidence={r.evidence:.3f}")
+        print(json.dumps({key: round(v, 3) if isinstance(v, float) else v for key, v in summarise(results).items()}))
 
 
 if __name__ == "__main__":
