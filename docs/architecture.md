@@ -24,4 +24,31 @@ Key rules:
 5. Each citation must name a retrieved source and quote text that really appears in it; invalid citations are dropped.
 6. An answer with no verified citation is turned into a refusal.
 
+## Workflow (Phase 5, LangGraph)
+
+The answering steps above run as a LangGraph graph (`backend/app/rag/graph.py`).
+Every answer lists the nodes that ran in `steps`, which makes each decision traceable.
+
+```mermaid
+graph TD
+    START([question]) --> validate
+    validate -- "no question or no accessible documents" --> abstain
+    validate -- ok --> analyze
+    analyze --> retrieve
+    retrieve --> rerank
+    rerank -- "best score >= MIN_RETRIEVAL_SCORE" --> generate
+    rerank -- "weak, first attempt" --> rewrite_query
+    rewrite_query --> retrieve
+    rerank -- "weak after retry" --> abstain
+    generate --> check_citations
+    check_citations -- "verified citations" --> respond
+    check_citations -- "unverified, first attempt (with feedback)" --> generate
+    check_citations -- "LLM says insufficient, or unverified twice" --> abstain
+    respond --> END([answer + sources])
+    abstain --> END2([refusal])
+```
+
+Limits: at most 2 retrieval attempts and 2 generation attempts, so the graph always ends.
+`analyze` and `rerank` are simple for now; Phase 6 adds LLM query rewriting and a cross-encoder.
+
 This file will be expanded phase by phase.

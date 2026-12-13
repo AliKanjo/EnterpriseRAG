@@ -46,3 +46,4 @@ class RagAnswer(BaseModel):
     citations: list[Citation]
     explanation: str | None
     sources: list[RetrievedSource]
+    steps: list[str] = Field(default_factory=list)  # workflow nodes that ran, for debugging

@@ -2,7 +2,7 @@
 
 An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
 
-Status: Phase 4 (basic RAG): questions are answered from the indexed documents with verified citations, or refused when the evidence is insufficient.
+Status: Phase 5 (LangGraph workflow): questions run through a controlled graph (validate, analyze, retrieve, rerank, evidence check, generate, citation check) and are answered with verified citations or refused.
 
 ## Quick start
 
