@@ -180,3 +180,4 @@ def test_admin_dashboard_is_admin_only(library, admin, hr_user):
     client.post("/departments", json={"name": "Legal"}, headers=auth(admin))
     logs = client.get("/admin/audit-logs?action=department_created", headers=auth(admin)).json()
     assert logs[0]["details"] == {"name": "Legal"}
+    assert logs[0]["actor_email"] == admin.email

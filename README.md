@@ -2,7 +2,7 @@
 
 An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
 
-Status: Phase 8 (PostgreSQL and security): login, roles, document-level permissions enforced inside retrieval, conversation history, feedback and audit logs.
+Status: Phase 9 (web interface): a React app for chat with citations, document management, users and an admin dashboard, on top of the Phase 8 backend (login, roles, document-level permissions enforced inside retrieval, history, feedback and audit logs).
 
 ## Quick start
 
@@ -40,16 +40,36 @@ uvicorn app.main:app --reload
 
 Open http://localhost:8000/docs, click "Authorize" and log in with the administrator's e-mail and password.
 
+Start the web interface (Node.js 20+), in a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and log in. In development Vite forwards `/api/...` to the backend at
+http://localhost:8000 (set `BACKEND_URL` to change it), so no CORS setup is needed.
+For a production build, run `npm run build` and serve `frontend/dist/`; set `VITE_API_URL` before
+building if the API is on another address, and add the site's address to `CORS_ORIGINS`.
+
 Run the tests from the repository root (SQLite by default; set `TEST_DATABASE_URL` to run them on PostgreSQL):
 
 ```bash
 pytest
 ```
 
+Frontend tests (from `frontend/`):
+
+```bash
+npm test
+```
+
 ## Main API routes
 
 - `POST /auth/login`, `GET /auth/me`, `POST /auth/change-password`
-- Administrators: `GET/POST /users`, `PATCH /users/{id}`, `GET/POST /departments`, `GET /admin/stats`, `GET /admin/audit-logs`
+- `GET /departments` (any logged-in user)
+- Administrators: `GET/POST /users`, `PATCH /users/{id}`, `POST /departments`, `GET /admin/stats`, `GET /admin/audit-logs`
 - Documents: `GET /documents` (only those you may read), `GET /documents/{id}`, `GET /documents/{id}/file`;
   administrators also `POST /documents` (upload), `PATCH /documents/{id}`, `PUT /documents/{id}/access`,
   `POST /documents/{id}/reindex`, `DELETE /documents/{id}`
@@ -60,7 +80,7 @@ See `docs/security.md` for how login, roles and document permissions work.
 ## Layout
 
 - `backend/` FastAPI app (api, ingestion, retrieval, rag, database, security, evaluation)
-- `frontend/` React app (Phase 9)
+- `frontend/` React web interface (see `frontend/README.md`)
 - `data/sample_documents/` sample company documents
 - `tests/` automated tests
 - `docs/` architecture and evaluation notes

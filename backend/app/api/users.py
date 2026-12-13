@@ -9,7 +9,7 @@ from app.api.schemas import DepartmentCreate, DepartmentOut, UserCreate, UserOut
 from app.database.audit import audit
 from app.database.models import Department, User
 from app.database.session import get_db
-from app.dependencies import require_admin
+from app.dependencies import get_current_user, require_admin
 from app.security.passwords import hash_password, password_problem
 
 router = APIRouter(tags=["users"])
@@ -21,7 +21,8 @@ def _department_or_422(db: Session, department_id: int | None) -> None:
 
 
 @router.get("/departments", response_model=list[DepartmentOut])
-def list_departments(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> list[Department]:
+def list_departments(db: Session = Depends(get_db), _: User = Depends(get_current_user)) -> list[Department]:
+    """Department names, for any logged-in user (needed to label documents)."""
     return list(db.scalars(select(Department).order_by(Department.name)))
 
 

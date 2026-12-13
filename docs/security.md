@@ -71,3 +71,13 @@ deletion, and administrators created from the command line. `GET /admin/audit-lo
 - Responses carry `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 - CORS only allows the origins in `CORS_ORIGINS`.
 - Secrets (Groq key, JWT secret, database password) come from environment variables; `.env` is git-ignored.
+
+## Web interface
+
+- The access token is kept in the browser's `sessionStorage`, not `localStorage`: it is gone when the tab
+  closes. Any 401 answer clears it and returns to the login page.
+- React escapes all text it shows, and the app never inserts HTML from the API, so document text,
+  quotes and model output cannot run scripts in the page.
+- Original files are opened through an authenticated request and shown from a local blob, so the token
+  is never put in a URL.
+- Admin pages are hidden from employees only for convenience; every permission is enforced by the API.

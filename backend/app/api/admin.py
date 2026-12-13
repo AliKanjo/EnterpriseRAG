@@ -42,8 +42,17 @@ def audit_logs(
     action: str | None = Query(default=None, max_length=50),
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
-) -> list[AuditLog]:
-    query = select(AuditLog).order_by(AuditLog.id.desc()).limit(limit).offset(offset)
+) -> list[AuditLogOut]:
+    query = (
+        select(AuditLog, User.email)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .order_by(AuditLog.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
     if action:
         query = query.where(AuditLog.action == action)
-    return list(db.scalars(query))
+    return [
+        AuditLogOut.model_validate(log).model_copy(update={"actor_email": email})
+        for log, email in db.execute(query)
+    ]

@@ -132,8 +132,9 @@ def test_departments(admin, hr_user):
     assert client.post("/departments", json={"name": "Legal"}, headers=auth(hr_user)).status_code == 403
     assert client.post("/departments", json={"name": "Legal"}, headers=auth(admin)).status_code == 201
     assert client.post("/departments", json={"name": "legal"}, headers=auth(admin)).status_code == 409
-    names = [d["name"] for d in client.get("/departments", headers=auth(admin)).json()]
-    assert "Legal" in names
+    names = [d["name"] for d in client.get("/departments", headers=auth(hr_user)).json()]
+    assert "Legal" in names  # every logged-in user can read department names
+    assert client.get("/departments").status_code == 401
 
 
 def test_security_headers():

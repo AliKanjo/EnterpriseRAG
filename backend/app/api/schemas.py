@@ -136,6 +136,7 @@ class FeedbackIn(BaseModel):
 class AuditLogOut(ORMModel):
     id: int
     actor_id: int | None
+    actor_email: str | None = None
     action: str
     target_type: str | None
     target_id: str | None
