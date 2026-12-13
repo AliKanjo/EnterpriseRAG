@@ -15,4 +15,13 @@ Key rules:
 - Payload: chunk_id, document_id, document_name, page, department, section, chunk_index, chunk_text.
 - Search always takes an `AccessScope` (the user's allowed document ids). The filter is part of the Qdrant query; an empty scope returns nothing.
 
+## Answering (Phase 4)
+
+1. Retrieve the top-K chunks the user may read.
+2. If the best score is below `MIN_RETRIEVAL_SCORE`, refuse without calling the LLM.
+3. Send the question and the chunks, wrapped in `<source id="S1" ...>` tags, to the LLM. Tags inside document text are neutralised so a document cannot break out of its block.
+4. The LLM must return JSON (`status`, `answer`, `citations`, `explanation`), validated with Pydantic.
+5. Each citation must name a retrieved source and quote text that really appears in it; invalid citations are dropped.
+6. An answer with no verified citation is turned into a refusal.
+
 This file will be expanded phase by phase.

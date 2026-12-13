@@ -1,0 +1,18 @@
+Acme Corp IT Security Guide
+
+1. Passwords
+Passwords must be at least 14 characters long and must be changed every 180 days.
+Multi-factor authentication is mandatory for email, VPN and all finance systems.
+Never share your password with anyone, including IT staff.
+
+2. VPN Access
+Employees working outside the office must connect through the company VPN before accessing internal systems.
+The VPN client is installed from the IT self-service portal. Contact the IT help desk at extension 4400 if the connection fails.
+
+3. Laptops
+Company laptops are replaced every four years. Lost or stolen laptops must be reported to IT within 24 hours.
+Personal software may not be installed without written approval from the IT department.
+
+4. Security Incidents
+Suspected phishing emails must be forwarded to security@acme.example and then deleted.
+Any security incident must be reported to the IT help desk immediately.

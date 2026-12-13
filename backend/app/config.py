@@ -11,6 +11,13 @@ class Settings(BaseSettings):
 
     llm_provider: str = "groq"
     groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+
+    # Retrieval and answering
+    retrieval_top_k: int = 5
+    # Below this similarity the question is refused without calling the LLM.
+    # Calibrated on data/eval (see docs/evaluation.md); re-check when documents change.
+    min_retrieval_score: float = 0.55
 
     # Use ":memory:" for tests and quick experiments without a server.
     qdrant_url: str = "http://localhost:6333"

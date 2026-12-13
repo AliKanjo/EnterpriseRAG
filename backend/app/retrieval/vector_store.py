@@ -105,6 +105,18 @@ class VectorStore:
             exact=True,
         ).count
 
+    def list_document_ids(self) -> set[str]:
+        """Every document id in the collection (development access only)."""
+        ids: set[str] = set()
+        offset = None
+        while True:
+            points, offset = self.client.scroll(
+                self.collection, limit=256, offset=offset, with_payload=["document_id"], with_vectors=False
+            )
+            ids.update(p.payload["document_id"] for p in points)
+            if offset is None:
+                return ids
+
     def search(
         self,
         query_vector: list[float],

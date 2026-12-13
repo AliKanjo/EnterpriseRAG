@@ -1,0 +1,16 @@
+Acme Corp Expense Policy
+
+1. Submitting Expenses
+Expense claims must be submitted through the finance portal within 30 days of the purchase.
+Original receipts are required for every expense above 25 dollars.
+
+2. Travel
+Economy class is required for flights shorter than six hours. Business class may be approved for longer flights by a department director.
+Hotel costs are reimbursed up to 150 dollars per night.
+
+3. Meals
+Meals during business travel are reimbursed up to 60 dollars per day.
+Alcohol is not reimbursed.
+
+4. Approvals
+Purchases above 5,000 dollars require approval from the finance director before the purchase is made.

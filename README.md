@@ -2,7 +2,7 @@
 
 An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
 
-Status: Phase 3 (embeddings and Qdrant): uploaded documents are chunked, embedded with `BAAI/bge-small-en-v1.5` and stored in Qdrant with their source metadata.
+Status: Phase 4 (basic RAG): questions are answered from the indexed documents with verified citations, or refused when the evidence is insufficient.
 
 ## Quick start
 
@@ -51,6 +51,17 @@ curl -X DELETE http://localhost:8000/documents/DOCUMENT_ID
 ```
 
 The first upload downloads the embedding model (about 130 MB). The document routes are unauthenticated until Phase 8.
+
+## Ask a question
+
+Set `GROQ_API_KEY` in `backend/.env`, upload the sample documents, then:
+
+```bash
+curl -X POST http://localhost:8000/chat/ask -H "Content-Type: application/json" -d '{"question": "How many annual leave days do full-time employees get?"}'
+```
+
+The answer has `status` (`answered` or `insufficient_evidence`), `answer`, `citations` (document, page, section, quote) and the retrieved `sources`.
+Until Phase 8, every indexed document is visible in development, and `/chat/ask` is refused when `ENVIRONMENT` is not `development`.
 
 Run only the fast tests (skips the one that loads the real model):
 

@@ -2,8 +2,11 @@
 
 from functools import lru_cache
 
+from fastapi import HTTPException
+
 from app.config import get_settings
 from app.ingestion.embeddings import Embedder, SentenceTransformerEmbedder
+from app.llm.client import GroqClient, LLMClient
 from app.retrieval.vector_store import VectorStore, make_client
 
 
@@ -18,3 +21,10 @@ def get_vector_store() -> VectorStore:
     store = VectorStore(make_client(settings.qdrant_url), settings.qdrant_collection, get_embedder().dimension)
     store.ensure_collection()
     return store
+
+
+def get_llm() -> LLMClient:
+    settings = get_settings()
+    if not settings.groq_api_key:
+        raise HTTPException(status_code=503, detail="The language model is not configured (GROQ_API_KEY).")
+    return GroqClient(settings.groq_api_key, settings.groq_model)

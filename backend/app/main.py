@@ -2,13 +2,14 @@
 
 from fastapi import FastAPI
 
-from app.api import documents
+from app.api import chat, documents
 from app.config import get_settings
 
 settings = get_settings()
 
 app = FastAPI(title=settings.app_name)
 app.include_router(documents.router)
+app.include_router(chat.router)
 
 
 @app.get("/health")
