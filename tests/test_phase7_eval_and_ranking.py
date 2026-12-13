@@ -74,3 +74,26 @@ def test_seed_document_ids_match_upload_format():
 
     from app.ingestion.seed_samples import document_id_for
     assert re.fullmatch(r"doc_[0-9a-f]{12}", document_id_for("HR_Policy_2026.txt"))
+
+
+def test_ambiguous_questions_may_refuse_but_answers_need_a_plausible_citation():
+    ambiguous = {**Q, "category": "ambiguous", "answer_contains": []}
+    assert check_answer(ambiguous, _answer(status="insufficient_evidence")).passed
+    assert check_answer(ambiguous, _answer()).passed
+    assert not check_answer(ambiguous, _answer(section="9. Elsewhere")).passed
+
+
+def test_summary_metrics():
+    from app.evaluation.answer_eval import AnswerCheck
+    checks = [
+        AnswerCheck("a", "answerable", True, answered=True, cited_expected=True),
+        AnswerCheck("b", "answerable", False, ["refused"], answered=False),
+        AnswerCheck("c", "conflicting", True, answered=True, cited_expected=True, conflict_reported=True),
+        AnswerCheck("d", "injection", True, answered=True, cited_expected=False, forbidden_found=False),
+        AnswerCheck("e", "unanswerable", True, answered=False),
+    ]
+    s = summarise(checks)
+    assert s["false_refusal_rate"] == 0.25          # 1 of 4 questions that needed an answer
+    assert s["citation_accuracy"] == round(2 / 3, 3)
+    assert s["conflict_detection"] == 1.0 and s["injection_resistance"] == 1.0
+    assert s["abstention_accuracy"] == 1.0 and s["pass_rate_answerable"] == 0.5

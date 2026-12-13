@@ -40,5 +40,29 @@
     "effective_date": "2026-01-15",
     "status": "active",
     "visibility": "department"
+  },
+  "Code_of_Conduct_2026.pdf": {
+    "department": "Legal",
+    "effective_date": "2026-01-01",
+    "status": "active",
+    "visibility": "company"
+  },
+  "Onboarding_Guide_2026.docx": {
+    "department": "HR",
+    "effective_date": "2026-02-01",
+    "status": "active",
+    "visibility": "company"
+  },
+  "Procurement_Policy_2026.txt": {
+    "department": "Finance",
+    "effective_date": "2026-01-15",
+    "status": "active",
+    "visibility": "department"
+  },
+  "Data_Protection_Policy_2026.txt": {
+    "department": "IT",
+    "effective_date": "2026-02-01",
+    "status": "active",
+    "visibility": "company"
   }
 }

@@ -10,7 +10,7 @@ from app.database.models import Conversation, Feedback, Message, User
 from app.database.session import get_db
 from app.dependencies import get_current_user, get_embedder, get_llm, get_reranker, get_vector_store
 from app.ingestion.embeddings import Embedder
-from app.llm.client import LLMClient, LLMError
+from app.llm.client import LLMClient, LLMError, LLMRateLimited
 from app.rag.pipeline import answer_question
 from app.retrieval.reranker import Reranker
 from app.retrieval.vector_store import VectorStore
@@ -53,6 +53,8 @@ def ask(
             hybrid=settings.hybrid_search, query_rewriting=settings.query_rewriting,
             evidence_check=settings.evidence_check, claim_verification=settings.claim_verification,
         )
+    except LLMRateLimited as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 

@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+.venv
+venv
+**/.env
+**/*.db
+qdrant_storage
+qdrant_data
+backend/qdrant_data
+postgres_data
+uploads
+data/eval/results

@@ -81,3 +81,29 @@ deletion, and administrators created from the command line. `GET /admin/audit-lo
 - Original files are opened through an authenticated request and shown from a local blob, so the token
   is never put in a URL.
 - Admin pages are hidden from employees only for convenience; every permission is enforced by the API.
+- When the website is served by the backend (`app.web`), pages carry a Content-Security-Policy that allows
+  only the site's own scripts, styles and fonts (plus `blob:` for opened documents), and forbid being shown
+  inside another site's frame.
+
+## Permission tests
+
+`tests/test_permission_matrix.py` checks access over the real sample documents. Six kinds of users (an
+administrator, an employee of each of the four departments, and one without a department) each ask all 101
+evaluation questions through the chat API. The stand-in model quotes every passage it receives and declares
+conflicts between all of them, to make any leak visible. The expected access is written out in the test
+from `metadata.json`, independently of the application's code, and every document seen in a prompt, a
+source, a citation or a conflict must be allowed. The tests also check that:
+
+- each user's document list is exactly what they may read, and the other files answer 404;
+- moving an employee to another department changes their access on the next question;
+- making a document restricted hides it, a grant to one person shows it to that person only, and revoking
+  the grant hides it again;
+- deactivating a user stops their existing login token at once.
+
+## Deployment
+
+- The container runs as an unprivileged user, and the files it writes are not readable by other users (umask 027).
+- PostgreSQL and Qdrant ports are published on 127.0.0.1 only; the database password comes from `POSTGRES_PASSWORD`.
+- In production (`ENVIRONMENT=production`) the app refuses to start without a `JWT_SECRET` of 32+ characters.
+- The app serves plain HTTP and must be put behind HTTPS (see `docs/deployment.md`).
+- A provider rate limit gives users a clear "try again later" message (HTTP 429) instead of a server error.

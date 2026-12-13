@@ -1,0 +1,61 @@
+"""The answer evaluation command: saves each result, stops on a rate limit and resumes later."""
+
+import json
+
+import pytest
+
+import app.config as config
+import app.dependencies as dependencies
+import app.ingestion.embeddings as embeddings
+from app.evaluation import answer_eval
+from app.llm.client import LLMRateLimited
+from app.rag.prompts import EVIDENCE_PROMPT, REWRITE_PROMPT, VERIFY_PROMPT
+from tests.conftest import FakeEmbedder
+
+
+class ScriptedLLM:
+    """Says the evidence is insufficient for every question, and runs out of quota after `budget` calls."""
+
+    def __init__(self, budget):
+        self.budget = budget
+
+    def generate_json(self, system, user):
+        if self.budget == 0:
+            raise LLMRateLimited("limit", retry_after=600)
+        self.budget -= 1
+        if system == REWRITE_PROMPT:
+            return {"queries": []}
+        if system == EVIDENCE_PROMPT:
+            return {"sufficient": False, "missing": "not in the sources"}
+        if system == VERIFY_PROMPT:
+            return {"results": []}
+        return {"status": "insufficient_evidence", "explanation": "no"}
+
+
+@pytest.fixture
+def setup(monkeypatch, tmp_path):
+    settings = config.get_settings().model_copy(update={"groq_api_key": "test", "groq_model": "test/model",
+                                                       "query_rewriting": False, "min_retrieval_score": -1.0})
+    monkeypatch.setattr(config, "get_settings", lambda: settings)
+    monkeypatch.setattr(embeddings, "SentenceTransformerEmbedder", lambda *a, **k: FakeEmbedder())
+    monkeypatch.setattr(dependencies, "get_reranker", lambda: None)
+    monkeypatch.setattr(answer_eval, "RESULTS_DIR", tmp_path)
+    llm = ScriptedLLM(budget=2)
+    monkeypatch.setattr(dependencies, "get_llm", lambda: llm)
+    return llm, tmp_path / "answers_test_model.jsonl"
+
+
+def test_run_saves_progress_stops_on_rate_limit_and_resumes(setup, capsys):
+    llm, results = setup
+    ids = "q17,q18,q21"  # three unanswerable questions: refusing them passes
+    answer_eval.main(["--ids", ids])
+    assert "Stopped by the rate limit" in capsys.readouterr().out
+    first = [json.loads(line) for line in results.read_text().splitlines()]
+    assert 1 <= len(first) < 3 and all(r["passed"] for r in first)  # stopped part-way, nothing lost
+
+    llm.budget = 100
+    answer_eval.main(["--ids", ids])
+    records = [json.loads(line) for line in results.read_text().splitlines()]
+    assert [r["id"] for r in records] == ["q17", "q18", "q21"]  # earlier results were not redone
+    summary = json.loads(results.with_suffix(".summary.json").read_text())
+    assert summary["complete"] and summary["abstention_accuracy"] == 1.0

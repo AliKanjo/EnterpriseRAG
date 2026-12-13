@@ -107,3 +107,14 @@ task extracts, chunks, embeds and indexes it and sets `indexed` or `failed`.
 
 Question flow: the logged-in user's readable document ids are read from PostgreSQL for every question and become
 the Qdrant filter. Details are in `docs/security.md`.
+
+## Deployment (Phase 10)
+
+- `app.main:app` is the API alone (development with the Vite dev server, tests).
+- `app.web:app` mounts that API under `/api` and serves the built React app for every other address, so
+  one process serves the whole application. The React app reads the address itself (`/documents`, `/users`),
+  which is why the API cannot share the root paths.
+- The Docker image builds the React app, installs CPU-only PyTorch, downloads both models at build time and
+  runs migrations on start. `docker compose --profile app` adds it next to PostgreSQL and Qdrant.
+- Qdrant can also run in its local folder mode (`QDRANT_URL=qdrant_data`) and the database in SQLite, for a
+  computer without Docker or a single container.

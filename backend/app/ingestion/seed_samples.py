@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app.database.models import Department, Document
 from app.database.session import get_session_factory
 from app.dependencies import get_embedder, get_vector_store
+from app.ingestion.loaders import SUPPORTED_EXTENSIONS
 from app.ingestion.service import process_document, stored_path
 
 DOCUMENTS = Path(__file__).resolve().parents[3] / "data" / "sample_documents"
@@ -27,12 +28,16 @@ def document_id_for(filename: str) -> str:
     return "doc_" + hashlib.sha256(filename.encode()).hexdigest()[:12]
 
 
+def sample_files() -> list[Path]:
+    return sorted(p for p in DOCUMENTS.iterdir() if p.suffix.lower() in SUPPORTED_EXTENSIONS)
+
+
 def main() -> None:
     metadata = json.loads((DOCUMENTS / "metadata.json").read_text())
     factory = get_session_factory()
     embedder, store = get_embedder(), get_vector_store()
     with factory() as db:
-        for path in sorted(DOCUMENTS.glob("*.txt")):
+        for path in sample_files():
             info = metadata.get(path.name, {})
             name = info.get("department", "General")
             department = db.scalar(select(Department).where(Department.name == name))
@@ -41,7 +46,7 @@ def main() -> None:
                 db.add(department)
                 db.flush()
             document = db.get(Document, document_id_for(path.name)) or Document(id=document_id_for(path.name))
-            document.filename, document.extension = path.name, ".txt"
+            document.filename, document.extension = path.name, path.suffix.lower()
             document.size_bytes = path.stat().st_size
             document.department_id = department.id
             document.visibility = info.get("visibility", "department")

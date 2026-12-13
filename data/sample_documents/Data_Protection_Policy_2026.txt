@@ -1,0 +1,23 @@
+Acme Corp Data Protection Policy 2026
+
+1. Data Classification
+Company information is classified as Public, Internal, Confidential or Restricted.
+Customer personal data is always classified as Confidential or Restricted.
+
+2. Storage
+Confidential and Restricted data may only be stored on company systems.
+USB storage devices may not be used for Confidential or Restricted data.
+
+3. Sharing
+Confidential data may only be shared with external parties under a signed non-disclosure agreement.
+Restricted data may only be shared with approval from the Data Protection Officer.
+
+4. Retention
+Customer personal data is deleted six years after the end of the customer contract.
+Financial records are kept for ten years.
+
+5. Data Breaches
+A suspected personal data breach must be reported to the Data Protection Officer at dpo@acme.example within 24 hours.
+
+6. Training
+All employees must complete the security awareness training within 14 days of their start date and repeat it every year.

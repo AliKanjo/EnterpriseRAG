@@ -17,6 +17,7 @@ from pathlib import Path
 
 from app.ingestion.embeddings import Embedder, SentenceTransformerEmbedder
 from app.ingestion.pipeline import ingest_file
+from app.ingestion.seed_samples import sample_files
 from app.rag.nodes import RagNodes
 from app.retrieval.indexing import index_document
 from app.retrieval.reranker import Reranker
@@ -48,7 +49,7 @@ def build_store(embedder: Embedder) -> tuple[VectorStore, AccessScope]:
     store.ensure_collection()
     ids = []
     metadata = json.loads(METADATA.read_text()) if METADATA.exists() else {}
-    for number, path in enumerate(sorted(DOCUMENTS.glob("*.txt")), start=1):
+    for number, path in enumerate(sample_files(), start=1):
         document_id = f"doc_{number:03d}"
         info = metadata.get(path.name, {})
         chunks = ingest_file(
@@ -80,8 +81,10 @@ def evaluate(
         expected = {tuple(pair) for pair in q["expected"]}
         keys = [(h.document, h.section) for h in hits]
         rank = next((i for i, key in enumerate(keys, 1) if key in expected), None)
-        found = len(expected & set(keys))
-        results.append(QuestionResult(q["id"], q["category"], rank, found, len(expected), state["best_score"]))
+        # An ambiguous question lists every plausible section; finding any one of them is enough.
+        needed = 1 if q["category"] == "ambiguous" else len(expected)
+        found = min(len(expected & set(keys)), needed)
+        results.append(QuestionResult(q["id"], q["category"], rank, found, needed, state["best_score"]))
     return results
 
 
