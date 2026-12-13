@@ -1,0 +1,21 @@
+Acme Corp HR Policy 2026
+
+1. Purpose
+This policy describes working conditions for all full-time and part-time employees of Acme Corp.
+
+4. Leave
+4.1 Public Holidays
+Employees are entitled to all public holidays observed in the country of employment.
+
+4.2 Annual Leave
+Full-time employees are entitled to 20 working days of annual leave per year.
+Leave accrues monthly from the first day of employment and may be taken after
+the completion of the six-month probation period.
+
+Part-time employees receive annual leave in proportion to their contracted hours.
+
+4.3 Sick Leave
+Employees receive up to 10 paid sick days per year. A medical certificate is required for absences longer than three consecutive days.
+
+5. Remote Work
+Employees may work remotely up to two days per week with manager approval.

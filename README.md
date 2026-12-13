@@ -2,7 +2,7 @@
 
 An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
 
-Status: Phase 1 (project setup).
+Status: Phase 2 (document ingestion): PDF, DOCX and TXT are extracted, cleaned and chunked with source metadata.
 
 ## Quick start
 
@@ -35,3 +35,13 @@ pytest
 - `data/sample_documents/` sample company documents
 - `tests/` automated tests
 - `docs/` architecture and evaluation notes
+
+## Try the ingestion (Phase 2)
+
+With the server running, upload a document and see its chunks and metadata:
+
+```bash
+curl -F "file=@data/sample_documents/HR_Policy_2026.txt" -F "department=HR" http://localhost:8000/documents/upload
+```
+
+Uploads are not stored in a database or searchable yet (Phases 3 and 8); the endpoint is also unauthenticated until Phase 8.
