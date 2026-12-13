@@ -182,3 +182,10 @@ def test_injected_text_stays_inside_its_source_block():
     context = build_context([evil])
     assert context.count("<source ") == 1 and context.count("</source>") == 1
     assert 'document="x\' status=\'active"' in context  # quote in a name cannot open a new attribute
+
+
+def test_evidence_check_treats_disagreeing_sources_as_sufficient():
+    # Found with the real model: two documents with different remote-work rules were refused as
+    # "insufficient" instead of answered with a conflict. The evidence check must not pick a winner.
+    assert "disagree" in EVIDENCE_PROMPT and "still sufficient" in EVIDENCE_PROMPT
+    assert "authoritative" in EVIDENCE_PROMPT
