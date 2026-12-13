@@ -48,7 +48,8 @@ def ask(
             department=request.department, top_k=settings.retrieval_top_k,
             candidates=settings.retrieval_candidates, min_score=settings.min_retrieval_score,
             hybrid=settings.hybrid_search,
-            query_rewriting=settings.query_rewriting,
+            query_rewriting=settings.query_rewriting, evidence_check=settings.evidence_check,
+            claim_verification=settings.claim_verification,
         )
     except LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

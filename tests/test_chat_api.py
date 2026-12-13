@@ -12,6 +12,8 @@ client = TestClient(app)
 def test_ask_returns_cited_answer(memory_store, fake_embedder, monkeypatch):
     _index(memory_store, fake_embedder)
     monkeypatch.setattr(get_settings(), "min_retrieval_score", 0.1)
+    for flag in ("query_rewriting", "evidence_check", "claim_verification"):
+        monkeypatch.setattr(get_settings(), flag, False)
     app.dependency_overrides[get_llm] = lambda: FakeLLM(
         {"status": "answered", "answer": "20 working days.",
          "citations": [{"source_id": "S1", "quote": "20 working days of annual leave"}]})

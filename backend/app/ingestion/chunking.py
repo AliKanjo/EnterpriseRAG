@@ -72,6 +72,8 @@ def chunk_segments(
     document: str,
     document_id: str,
     department: str,
+    effective_date: str | None = None,
+    status: str = "active",
     max_chars: int = 1000,
     overlap: int = 150,
     min_chars: int = 20,
@@ -97,6 +99,8 @@ def chunk_segments(
                         department=department,
                         section=segment.section,
                         chunk_index=index,
+                        effective_date=effective_date,
+                        status=status,
                     ),
                 )
             )

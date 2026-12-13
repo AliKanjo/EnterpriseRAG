@@ -34,6 +34,8 @@ class SearchHit:
     section: str | None
     department: str
     rerank_score: float | None = None  # cross-encoder relevance, 0 to 1 (set by the reranker)
+    effective_date: str | None = None
+    status: str = "active"
 
 
 def make_client(url: str) -> QdrantClient:
@@ -102,6 +104,8 @@ class VectorStore:
                     "section": chunk.metadata.section,
                     "chunk_index": chunk.metadata.chunk_index,
                     "chunk_text": chunk.text,
+                    "effective_date": chunk.metadata.effective_date,
+                    "status": chunk.metadata.status,
                 },
             )
             for chunk, vector in zip(chunks, vectors)
@@ -116,6 +120,16 @@ class VectorStore:
                 filter=models.Filter(
                     must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))]
                 )
+            ),
+        )
+
+    def set_document_metadata(self, document_id: str, **values) -> None:
+        """Change payload fields (for example status) on every chunk of a document."""
+        self.client.set_payload(
+            self.collection,
+            payload=values,
+            points=models.Filter(
+                must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))]
             ),
         )
 
@@ -210,6 +224,8 @@ class VectorStore:
                 page=p.payload["page"],
                 section=p.payload["section"],
                 department=p.payload["department"],
+                effective_date=p.payload.get("effective_date"),
+                status=p.payload.get("status", "active"),
             )
             for p, score in zip(response.points, scores)
         ]

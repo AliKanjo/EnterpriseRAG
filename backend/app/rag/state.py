@@ -6,7 +6,7 @@ LangGraph merges that into the state.
 
 from typing import TypedDict
 
-from app.rag.schemas import Citation, LLMOutput, RagAnswer
+from app.rag.schemas import Claim, Conflict, LLMOutput, RagAnswer
 from app.retrieval.vector_store import SearchHit
 from app.security.access import AccessScope
 
@@ -25,8 +25,11 @@ class RagState(TypedDict, total=False):
     best_score: float               # evidence strength of `hits` (rerank score, or similarity)
     generation_attempts: int
     feedback: str                   # note to the LLM after a failed citation check
+    evidence_sufficient: bool       # verdict of the independent evidence check
     llm_output: LLMOutput
-    citations: list[Citation]
+    claims: list[Claim]             # claims whose citations passed the quote check
+    conflicts: list[Conflict]
+    unsupported_claims: list[str]   # claims the verifier rejected
     abstain_reason: str
 
     # Output

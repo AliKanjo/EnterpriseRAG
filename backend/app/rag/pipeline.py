@@ -25,10 +25,13 @@ def answer_question(
     min_score: float = 0.55,
     hybrid: bool = True,
     query_rewriting: bool = False,
+    evidence_check: bool = False,
+    claim_verification: bool = False,
 ) -> RagAnswer:
     nodes = RagNodes(
         embedder, store, llm, reranker=reranker, top_k=top_k, candidates=candidates, min_score=min_score,
-        hybrid=hybrid, query_rewriting=query_rewriting,
+        hybrid=hybrid, query_rewriting=query_rewriting, evidence_check=evidence_check,
+        claim_verification=claim_verification,
     )
     final_state = build_graph(nodes).invoke(
         {"question": question, "scope": scope, "department": department, "steps": []}

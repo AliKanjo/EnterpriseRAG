@@ -1,9 +1,11 @@
 """The RAG workflow as a LangGraph graph.
 
-validate -> analyze -> retrieve -> rerank -> (evidence check)
-    enough evidence  -> generate -> check_citations -> (valid?) -> respond
-    weak evidence    -> rewrite_query -> retrieve ... (at most one retry) -> abstain
-    invalid citations -> generate again (at most once) -> abstain
+validate -> analyze -> retrieve -> rerank -> (relevance gate)
+    -> check_evidence (independent LLM judge) -> generate -> check_citations (quotes)
+    -> verify_claims (LLM: do the quotes support the claims?) -> respond
+Weak or insufficient evidence: rewrite_query -> retrieve ... once, then abstain.
+Unverified answer: generate again with feedback once, then abstain.
+check_evidence and verify_claims can be switched off; the graph then skips them.
 """
 
 from langgraph.graph import END, START, StateGraph
@@ -15,24 +17,26 @@ from app.rag.state import RagState
 def build_graph(nodes: RagNodes):
     graph = StateGraph(RagState)
 
-    graph.add_node("validate", nodes.validate)
-    graph.add_node("analyze", nodes.analyze)
-    graph.add_node("retrieve", nodes.retrieve)
-    graph.add_node("rerank", nodes.rerank)
-    graph.add_node("rewrite_query", nodes.rewrite_query)
-    graph.add_node("generate", nodes.generate)
-    graph.add_node("check_citations", nodes.check_citations)
-    graph.add_node("respond", nodes.respond)
-    graph.add_node("abstain", nodes.abstain)
+    for name in (
+        "validate", "analyze", "retrieve", "rerank", "rewrite_query", "check_evidence",
+        "generate", "check_citations", "verify_claims", "respond", "abstain",
+    ):
+        graph.add_node(name, getattr(nodes, name))
 
     graph.add_edge(START, "validate")
     graph.add_conditional_edges("validate", nodes.after_validate, ["analyze", "abstain"])
     graph.add_edge("analyze", "retrieve")
     graph.add_edge("retrieve", "rerank")
-    graph.add_conditional_edges("rerank", nodes.after_rerank, ["generate", "rewrite_query", "abstain"])
+    graph.add_conditional_edges(
+        "rerank", nodes.after_rerank, ["check_evidence", "generate", "rewrite_query", "abstain"]
+    )
     graph.add_edge("rewrite_query", "retrieve")
+    graph.add_conditional_edges("check_evidence", nodes.after_evidence, ["generate", "rewrite_query", "abstain"])
     graph.add_edge("generate", "check_citations")
-    graph.add_conditional_edges("check_citations", nodes.after_citations, ["respond", "generate", "abstain"])
+    graph.add_conditional_edges(
+        "check_citations", nodes.after_citations, ["verify_claims", "respond", "generate", "abstain"]
+    )
+    graph.add_conditional_edges("verify_claims", nodes.after_verification, ["respond", "generate", "abstain"])
     graph.add_edge("respond", END)
     graph.add_edge("abstain", END)
 

@@ -20,6 +20,8 @@ class ChunkMetadata:
     department: str
     section: str | None
     chunk_index: int
+    effective_date: str | None = None  # ISO date (YYYY-MM-DD) the document applies from
+    status: str = "active"             # "active" or "superseded"
 
 
 @dataclass

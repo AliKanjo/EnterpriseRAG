@@ -8,8 +8,26 @@ from pydantic import ValidationError
 from app.ingestion.embeddings import Embedder
 from app.llm.client import LLMClient, LLMError
 from app.rag.citations import quote_in_source
-from app.rag.prompts import REWRITE_PROMPT, SYSTEM_PROMPT, build_user_message, source_ids
-from app.rag.schemas import Citation, LLMOutput, RagAnswer, RetrievedSource
+from app.rag.prompts import (
+    EVIDENCE_PROMPT,
+    REWRITE_PROMPT,
+    SYSTEM_PROMPT,
+    VERIFY_PROMPT,
+    build_user_message,
+    build_verify_message,
+    source_ids,
+)
+from app.rag.schemas import (
+    Citation,
+    Claim,
+    ClaimChecks,
+    Conflict,
+    ConflictSource,
+    EvidenceVerdict,
+    LLMOutput,
+    RagAnswer,
+    RetrievedSource,
+)
 from app.rag.state import RagState
 from app.retrieval.reranker import Reranker
 from app.retrieval.vector_store import SearchHit, VectorStore
@@ -31,7 +49,7 @@ def _sources(hits: list[SearchHit]) -> list[RetrievedSource]:
     return [
         RetrievedSource(
             source_id=sid, chunk_id=h.chunk_id, document=h.document, page=h.page, section=h.section,
-            score=h.score, rerank_score=h.rerank_score,
+            score=h.score, rerank_score=h.rerank_score, effective_date=h.effective_date, status=h.status,
         )
         for sid, h in zip(source_ids(hits), hits)
     ]
@@ -89,6 +107,8 @@ class RagNodes:
         min_score: float = 0.55,
         hybrid: bool = True,
         query_rewriting: bool = False,
+        evidence_check: bool = False,
+        claim_verification: bool = False,
         max_retrieval_attempts: int = 2,
         max_generation_attempts: int = 2,
     ):
@@ -100,6 +120,8 @@ class RagNodes:
         self.candidates = max(candidates, top_k)
         self.hybrid = hybrid
         self.query_rewriting = query_rewriting
+        self.evidence_check = evidence_check
+        self.claim_verification = claim_verification
         self.min_score = min_score
         self.max_retrieval_attempts = max_retrieval_attempts
         self.max_generation_attempts = max_generation_attempts
@@ -195,55 +217,128 @@ class RagNodes:
         query = " ".join(keywords) or state["question"]
         return {"queries": [query], "steps": _step(state, "rewrite_query")}
 
+    def check_evidence(self, state: RagState) -> dict:
+        """Independent sufficiency check: a separate LLM call that only judges the evidence.
+
+        It does not write the answer, so it cannot talk itself into one. A model's own
+        confidence in its answer is never used as proof.
+        """
+        reply = self._call(EVIDENCE_PROMPT, build_user_message(state["question"], state["hits"]))
+        try:
+            verdict = EvidenceVerdict.model_validate(reply)
+        except ValidationError as exc:
+            raise LLMError("The evidence check returned an unusable response.") from exc
+        changes: dict = {"evidence_sufficient": verdict.sufficient, "steps": _step(state, "check_evidence")}
+        if not verdict.sufficient:
+            changes["abstain_reason"] = verdict.missing or "The retrieved passages do not contain the answer."
+        return changes
+
     def generate(self, state: RagState) -> dict:
         """Ask the LLM for an answer using only the retrieved evidence."""
         user = build_user_message(state["question"], state["hits"])
         if state.get("feedback"):
             user += f"\n\nNote: {state['feedback']}"
         try:
-            output = LLMOutput.model_validate(self.llm.generate_json(SYSTEM_PROMPT, user))
-        except (LLMError, ValidationError) as exc:
+            output = LLMOutput.model_validate(self._call(SYSTEM_PROMPT, user))
+        except ValidationError as exc:
             raise LLMError("The language model returned an unusable response.") from exc
         return {
             "llm_output": output,
             "generation_attempts": state["generation_attempts"] + 1,
+            "abstain_reason": "",
             "steps": _step(state, "generate"),
         }
 
     def check_citations(self, state: RagState) -> dict:
-        """Keep only citations that name a retrieved source and quote it exactly."""
+        """Mechanical check of every claim: each needs a citation that names a retrieved
+        source and quotes it word for word. Also validates the reported conflicts."""
         output = state["llm_output"]
-        changes: dict = {"steps": _step(state, "check_citations"), "citations": []}
+        changes: dict = {"steps": _step(state, "check_citations"), "claims": [], "conflicts": []}
         if output.status == "insufficient_evidence":
             changes["abstain_reason"] = output.explanation
             return changes
 
         by_id = dict(zip(source_ids(state["hits"]), state["hits"]))
-        citations = []
-        for cited in output.citations:
-            hit = by_id.get(cited.source_id.strip())
-            if hit and quote_in_source(cited.quote, hit.text):
-                citations.append(
-                    Citation(
-                        source_id=cited.source_id.strip(), chunk_id=hit.chunk_id, document=hit.document,
-                        document_id=hit.document_id, page=hit.page, section=hit.section, quote=cited.quote,
-                    )
-                )
-        changes["citations"] = citations
-        if not citations or not output.answer.strip():
+        claims: list[Claim] = []
+        failed: list[str] = []
+        for llm_claim in output.claim_list():
+            citations = []
+            for cited in llm_claim.citations:
+                source_id = cited.source_id.strip()
+                hit = by_id.get(source_id)
+                if hit and quote_in_source(cited.quote, hit.text):
+                    citations.append(_citation(source_id, hit, cited.quote))
+            if citations:
+                claims.append(Claim(text=llm_claim.text.strip(), citations=citations))
+            else:
+                failed.append(llm_claim.text.strip())
+
+        changes["conflicts"] = _valid_conflicts(output, by_id)
+        if failed or not claims:
+            changes["claims"] = []
             changes["feedback"] = (
-                "Your previous answer could not be verified. Every citation must use a source id from the list "
-                "and a quote copied exactly from that source. If the sources do not answer the question, "
-                "return status insufficient_evidence."
+                "Your previous answer could not be verified. Every claim needs a citation with a source id from "
+                "the list and a quote copied exactly from that source."
+                + (" Unverified claims: " + " | ".join(failed) if failed else "")
+                + " If the sources do not answer the question, return status insufficient_evidence."
             )
-            changes["abstain_reason"] = "The generated answer could not be backed by a verified citation."
+            changes["abstain_reason"] = "The generated answer could not be backed by verified citations."
+        else:
+            changes["claims"] = claims
+        return changes
+
+    def verify_claims(self, state: RagState) -> dict:
+        """Second LLM call: does each quote actually support its claim? (A real quote can
+        still be used to support something it does not say.)"""
+        claims = state["claims"]
+        message = build_verify_message(
+            [(c.text, [(ct.source_id, ct.quote) for ct in c.citations]) for c in claims], state["hits"]
+        )
+        try:
+            checks = ClaimChecks.model_validate(self._call(VERIFY_PROMPT, message))
+        except ValidationError as exc:
+            raise LLMError("The claim verification returned an unusable response.") from exc
+        supported = {r.claim for r in checks.results if r.supported}
+        unsupported = [c.text for i, c in enumerate(claims, start=1) if i not in supported]  # missing = unsupported
+        changes: dict = {"steps": _step(state, "verify_claims"), "unsupported_claims": unsupported}
+        if unsupported:
+            changes["feedback"] = (
+                "These claims were not supported by the evidence you quoted: " + " | ".join(unsupported)
+                + ". Remove them or cite text that states them."
+            )
+            changes["abstain_reason"] = "Parts of the generated answer were not supported by the cited evidence."
         return changes
 
     def respond(self, state: RagState) -> dict:
+        claims: list[Claim] = state["claims"]
+        citations: list[Citation] = []
+        seen: set[tuple[str, str]] = set()
+        for claim in claims:
+            for citation in claim.citations:
+                key = (citation.chunk_id, citation.quote)
+                if key not in seen:
+                    seen.add(key)
+                    citations.append(citation)
+
+        warnings = []
+        for citation in citations:
+            if citation.status == "superseded":
+                when = f", effective {citation.effective_date}" if citation.effective_date else ""
+                warning = (
+                    f"{citation.document}{when} is marked as superseded; information from it may be outdated."
+                )
+                if warning not in warnings:
+                    warnings.append(warning)
+        if state.get("conflicts"):
+            warnings.append("The documents disagree on part of this question; see the conflicts listed.")
+
         answer = RagAnswer(
             status="answered",
-            answer=state["llm_output"].answer.strip(),
-            citations=state["citations"],
+            answer=" ".join(c.text for c in claims),
+            claims=claims,
+            citations=citations,
+            conflicts=state.get("conflicts", []),
+            warnings=warnings,
             explanation=None,
             sources=_sources(state["hits"]),
             steps=_step(state, "respond"),
@@ -262,25 +357,66 @@ class RagNodes:
         )
         return {"result": answer, "steps": answer.steps}
 
+    def _call(self, system: str, user: str) -> dict:
+        reply = self.llm.generate_json(system, user)
+        if not isinstance(reply, dict):
+            raise LLMError("The language model did not return a JSON object.")
+        return reply
+
     # ---------- routing decisions ----------
 
     def after_validate(self, state: RagState) -> str:
         return "abstain" if state.get("abstain_reason") else "analyze"
 
+    def _retry_or_abstain(self, state: RagState) -> str:
+        return "rewrite_query" if state["retrieval_attempts"] < self.max_retrieval_attempts else "abstain"
+
     def after_rerank(self, state: RagState) -> str:
-        """Evidence check: enough relevance -> generate; otherwise retry once, then abstain."""
+        """Relevance gate: weak evidence -> retry once, then abstain."""
         if state["hits"] and state["best_score"] >= self.min_score:
-            return "generate"
-        if state["retrieval_attempts"] < self.max_retrieval_attempts:
-            return "rewrite_query"
-        return "abstain"
+            return "check_evidence" if self.evidence_check else "generate"
+        return self._retry_or_abstain(state)
+
+    def after_evidence(self, state: RagState) -> str:
+        return "generate" if state["evidence_sufficient"] else self._retry_or_abstain(state)
+
+    def _regenerate_or_abstain(self, state: RagState) -> str:
+        return "generate" if state["generation_attempts"] < self.max_generation_attempts else "abstain"
 
     def after_citations(self, state: RagState) -> str:
-        output = state["llm_output"]
-        if output.status == "insufficient_evidence":
+        if state["llm_output"].status == "insufficient_evidence":
             return "abstain"
-        if state["citations"] and output.answer.strip():
-            return "respond"
-        if state["generation_attempts"] < self.max_generation_attempts:
-            return "generate"
-        return "abstain"
+        if state["claims"]:
+            return "verify_claims" if self.claim_verification else "respond"
+        return self._regenerate_or_abstain(state)
+
+    def after_verification(self, state: RagState) -> str:
+        return "respond" if not state["unsupported_claims"] else self._regenerate_or_abstain(state)
+
+
+def _citation(source_id: str, hit: SearchHit, quote: str) -> Citation:
+    return Citation(
+        source_id=source_id, chunk_id=hit.chunk_id, document=hit.document, document_id=hit.document_id,
+        page=hit.page, section=hit.section, quote=quote, effective_date=hit.effective_date, status=hit.status,
+    )
+
+
+def _valid_conflicts(output: LLMOutput, by_id: dict[str, SearchHit]) -> list[Conflict]:
+    """Keep conflicts that point to at least two retrieved sources."""
+    conflicts = []
+    for conflict in output.conflicts:
+        ids = list(dict.fromkeys(sid.strip() for sid in conflict.source_ids if sid.strip() in by_id))
+        if len(ids) >= 2 and conflict.description.strip():
+            conflicts.append(
+                Conflict(
+                    description=conflict.description.strip(),
+                    sources=[
+                        ConflictSource(
+                            source_id=sid, document=by_id[sid].document, document_id=by_id[sid].document_id,
+                            effective_date=by_id[sid].effective_date, status=by_id[sid].status,
+                        )
+                        for sid in ids
+                    ],
+                )
+            )
+    return conflicts

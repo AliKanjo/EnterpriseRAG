@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     hybrid_search: bool = True          # semantic + keyword search
     query_rewriting: bool = True        # extra LLM call that rewrites the question into search queries
     reranker_enabled: bool = True
+    evidence_check: bool = True         # extra LLM call: are the passages enough to answer?
+    claim_verification: bool = True     # extra LLM call: do the quotes support each claim?
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"  # orders evidence only
     # Evidence threshold (semantic similarity of the best passage): below it the question
     # is refused without calling the LLM.
