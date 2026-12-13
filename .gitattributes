@@ -1,0 +1,4 @@
+# Documents must reach every computer byte for byte; a PDF breaks if its line endings are changed.
+*.pdf  binary
+*.docx binary
+*.png  binary
