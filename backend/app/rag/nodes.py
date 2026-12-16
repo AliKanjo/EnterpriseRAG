@@ -235,7 +235,12 @@ class RagNodes:
             raise LLMError("The evidence check returned an unusable response.") from exc
         changes: dict = {"evidence_sufficient": verdict.sufficient, "steps": _step(state, "check_evidence")}
         if not verdict.sufficient:
-            changes["abstain_reason"] = verdict.missing or "The retrieved passages do not contain the answer."
+            missing = (verdict.missing or "").strip().rstrip(".")
+            # The evidence check names what is missing as a short phrase, e.g. "Revenue figure for 2025".
+            changes["abstain_reason"] = (
+                f"Missing information: {missing}." if missing
+                else "The retrieved passages do not contain the answer."
+            )
         return changes
 
     def generate(self, state: RagState) -> dict:

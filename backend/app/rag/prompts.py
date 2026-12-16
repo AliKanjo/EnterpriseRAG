@@ -81,7 +81,7 @@ Sources marked superseded or with an older effective date still count as evidenc
 If the answer depends on a condition the sources state (for example a rule that applies only to longer flights), the sources are sufficient: the answer will give the rule with its condition.
 Facts may be combined across sentences or sources: for example, a rule about Confidential data and a statement that customer data is Confidential together answer a question about customer data.
 
-Return only a JSON object: {"sufficient": true or false, "missing": "what information is missing, or empty"}"""
+Return only a JSON object: {"sufficient": true or false, "missing": "the missing information as a short phrase, e.g. \"the 2025 revenue figure\", or empty"}"""
 
 VERIFY_PROMPT = """You check an AI answer against its evidence. For each numbered claim, decide whether the quoted evidence and its source state the claim.
 
