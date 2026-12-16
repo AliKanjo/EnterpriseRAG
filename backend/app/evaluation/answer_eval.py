@@ -8,6 +8,7 @@ in-memory index, so it can run while the app is running. Run from the backend fo
     python -m app.evaluation.answer_eval --limit 10       # the first 10 not yet done
     python -m app.evaluation.answer_eval --category conflicting
     python -m app.evaluation.answer_eval --restart        # forget saved results and start again
+    python -m app.evaluation.answer_eval --retry-failed   # run only the failed questions again
 
 Results are saved after each question in data/eval/results/answers_<model>.jsonl. A run stopped by
 the provider's rate limit (or Ctrl+C) continues where it stopped the next time.
@@ -141,6 +142,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--category", help="only questions of this category")
     parser.add_argument("--ids", help="only these question ids, comma-separated (e.g. q001,q029)")
     parser.add_argument("--restart", action="store_true", help="discard saved results first")
+    parser.add_argument("--retry-failed", action="store_true", help="run the failed questions again")
     parser.add_argument("--pause", type=float, default=0.0, help="seconds to wait between questions")
     args = parser.parse_args(argv)
 
@@ -159,6 +161,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.restart and path.exists():
         path.unlink()
     done = _load_done(path)
+    if args.retry_failed:  # the new result is appended; the last line for a question counts
+        done = {qid: record for qid, record in done.items() if record["passed"]}
 
     questions = load_questions()
     if args.category:

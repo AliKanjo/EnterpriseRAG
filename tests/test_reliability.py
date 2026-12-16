@@ -189,3 +189,11 @@ def test_evidence_check_treats_disagreeing_sources_as_sufficient():
     # "insufficient" instead of answered with a conflict. The evidence check must not pick a winner.
     assert "disagree" in EVIDENCE_PROMPT and "still sufficient" in EVIDENCE_PROMPT
     assert "authoritative" in EVIDENCE_PROMPT
+
+
+def test_answer_prompt_covers_facts_in_passing_and_conditional_rules():
+    # Found with the real model: "How long is the probation period?" cited only the onboarding guide's
+    # "three months" and missed "after the six-month probation period" inside the HR leave rule, and
+    # "Can I fly business class?" was refused although the rule depends on flight length.
+    assert "mentioned in passing" in SYSTEM_PROMPT
+    assert "condition" in SYSTEM_PROMPT and "condition" in EVIDENCE_PROMPT

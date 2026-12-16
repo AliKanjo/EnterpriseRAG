@@ -59,3 +59,20 @@ def test_run_saves_progress_stops_on_rate_limit_and_resumes(setup, capsys):
     assert [r["id"] for r in records] == ["q17", "q18", "q21"]  # earlier results were not redone
     summary = json.loads(results.with_suffix(".summary.json").read_text())
     assert summary["complete"] and summary["abstention_accuracy"] == 1.0
+
+
+def test_retry_failed_runs_only_failed_questions_again(setup):
+    llm, results = setup
+    llm.budget = 100
+    failed = {"id": "q17", "category": "unanswerable", "passed": False, "problems": ["x"], "answered": True,
+              "cited_expected": None, "forbidden_found": None, "conflict_reported": None,
+              "question": "?", "status": "answered", "answer": "", "citations": [], "conflicts": [],
+              "warnings": [], "steps": [], "seconds": 1.0}
+    passed = {**failed, "id": "q18", "passed": True, "problems": []}
+    results.write_text(json.dumps(failed) + "\n" + json.dumps(passed) + "\n")
+
+    answer_eval.main(["--ids", "q17,q18", "--retry-failed"])
+    lines = [json.loads(line) for line in results.read_text().splitlines()]
+    assert [r["id"] for r in lines] == ["q17", "q18", "q17"]  # only q17 ran again
+    summary = json.loads(results.with_suffix(".summary.json").read_text())
+    assert summary["overall"] == 1.0  # the new q17 result replaced the old one
