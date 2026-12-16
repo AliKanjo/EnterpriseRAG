@@ -1,9 +1,16 @@
-# Free public demo on Hugging Face Spaces
+# Public demo on Hugging Face Spaces
 
-A Hugging Face Space runs the whole app for free, at an address anyone can open.
-It suits a demo for a CV or a portfolio. It does not suit real company documents:
+A Hugging Face Space runs the whole app at an address anyone can open.
+It suits a demo for a CV or a portfolio.
 
-- The free plan has no lasting storage. Every restart (after a rebuild, or after the Space
+Cost: Docker Spaces are no longer free. Since late 2026, Hugging Face asks for a PRO
+subscription to host a Docker or Gradio Space, even on the basic CPU hardware; creating
+one without it fails with "402 Payment Required". Only static Spaces (plain web pages,
+no server) stay free, and this app needs a server.
+
+It does not suit real company documents:
+
+- The basic hardware has no lasting storage. Every restart (after a rebuild, or after the Space
   wakes from sleep) starts again with the 11 sample documents. Uploads, extra users and chat
   history are lost.
 - A free Space sleeps after about 48 hours without visitors. The next visitor wakes it,
@@ -39,7 +46,7 @@ same container. No other server is needed.
    - Space name: for example `enterprise-rag`.
    - License: your choice (for example MIT).
    - SDK: Docker, then the "Blank" template.
-   - Hardware: "CPU basic, free".
+   - Hardware: "CPU basic" (needs PRO, see above).
    - Visibility: Public (so others can open it).
    - Click "Create Space".
 

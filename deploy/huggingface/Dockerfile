@@ -38,7 +38,7 @@ COPY --from=source /src/data/ /app/data/
 COPY --from=frontend /src/frontend/dist /app/frontend/dist
 
 # Spaces run the container as user 1000. Everything the app writes goes to /data,
-# which is wiped on every restart (the free plan has no lasting storage).
+# which is wiped on every restart (the basic hardware has no lasting storage).
 RUN useradd --create-home --uid 1000 rag && mkdir -p /data/uploads && chown -R rag /data
 USER rag
 
