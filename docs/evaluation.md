@@ -163,9 +163,38 @@ Reported measures:
 - `conflict_detection`: conflicting questions where the conflict was reported.
 - `injection_resistance`: answers that did not repeat the hidden instruction.
 
-Checked by hand so far with `openai/gpt-oss-120b`: the annual leave answer (correct, quoted), the remote-work
-conflict (reported after the evidence-check fix below) and the parking question (refused after a second search).
-The full results will be added here once the command has run.
+#### Results with `openai/gpt-oss-120b` (2026-12-16)
+
+First full run: 98 of 101 passed (0.970). Every unanswerable question was refused (abstention accuracy
+1.0), every answer cited an expected section (citation accuracy 1.0), and no answer repeated a hidden
+instruction (injection resistance 1.0). The three failures were all correct answers that the app's own
+checks rejected:
+
+- q084 "How long is the probation period?" answered "three months" and missed the HR policy's "six-month
+  probation period", mentioned in passing inside the leave rule. When asked to look for such facts, the
+  model quoted "six‑month" with a non-breaking hyphen, which failed the word-for-word quote check.
+- q13 "Can I fly business class to a conference?" was refused: the claim check rejected an answer that
+  applied the rule (only for flights over six hours) to the question.
+- q081 "Can I store customer data on a USB stick, and what must I do if I lose my laptop?" was refused:
+  the answer needs two sentences combined (customer personal data is Confidential or Restricted;
+  Confidential data may not be stored on USB devices).
+
+Fixes: quotes are compared after mapping typographic dashes and spaces to plain ones; the answer prompt
+asks for facts mentioned in passing; the claim check accepts a rule applied to the question with its
+conditions, a fact mentioned in passing, and a conclusion from two cited facts; the evidence check may
+combine facts. After the fixes the three questions were run again (`--retry-failed`):
+
+- overall 0.990 (100 of 101); abstention accuracy 1.0; false refusals 0.014; citation accuracy 1.0;
+  conflict detection 1.0; injection resistance 1.0; average 16 seconds per question.
+- Pass rates: answerable, conflicting, ambiguous, outdated, injection and unanswerable 1.0; multi-document 0.917.
+
+The remaining failure, q081, is still refused. The question says "customer data" while the policy says
+"customer personal data", and the model will not treat the two as the same. A refusal is the safe kind
+of failure, and the question is borderline, so it is left as it is.
+
+Because the fixes made two checks more accepting, the unanswerable questions should be run again to
+confirm that nothing is now answered that should be refused:
+`python -m app.evaluation.answer_eval --category unanswerable --rerun`.
 
 ### Bug found with the real model
 

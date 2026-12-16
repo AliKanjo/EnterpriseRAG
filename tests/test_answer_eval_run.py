@@ -58,7 +58,8 @@ def test_run_saves_progress_stops_on_rate_limit_and_resumes(setup, capsys):
     records = [json.loads(line) for line in results.read_text().splitlines()]
     assert [r["id"] for r in records] == ["q17", "q18", "q21"]  # earlier results were not redone
     summary = json.loads(results.with_suffix(".summary.json").read_text())
-    assert summary["complete"] and summary["abstention_accuracy"] == 1.0
+    assert summary["questions"] == 3 and summary["abstention_accuracy"] == 1.0
+    assert not summary["complete"]  # the summary counts the whole set, and 98 questions never ran
 
 
 def test_retry_failed_runs_only_failed_questions_again(setup):
@@ -90,3 +91,14 @@ def test_report_shows_only_the_latest_result_of_each_question(setup, capsys, mon
     results.write_text("".join(json.dumps(r) + "\n" for r in lines))
     report.main()
     assert "0 failed of 2" in capsys.readouterr().out
+
+
+def test_rerun_repeats_a_group_and_keeps_the_totals_of_the_whole_set(setup):
+    llm, results = setup
+    llm.budget = 100
+    answer_eval.main(["--ids", "q17,q18"])
+    answer_eval.main(["--ids", "q17", "--rerun"])
+    lines = [json.loads(line)["id"] for line in results.read_text().splitlines()]
+    assert lines == ["q17", "q18", "q17"]
+    summary = json.loads(results.with_suffix(".summary.json").read_text())
+    assert summary["questions"] == 2  # q18 still counts although only q17 ran this time

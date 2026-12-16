@@ -9,6 +9,7 @@ in-memory index, so it can run while the app is running. Run from the backend fo
     python -m app.evaluation.answer_eval --category conflicting
     python -m app.evaluation.answer_eval --restart        # forget saved results and start again
     python -m app.evaluation.answer_eval --retry-failed   # run only the failed questions again
+    python -m app.evaluation.answer_eval --category unanswerable --rerun   # run a group again
 
 Results are saved after each question in data/eval/results/answers_<model>.jsonl. A run stopped by
 the provider's rate limit (or Ctrl+C) continues where it stopped the next time.
@@ -143,6 +144,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--ids", help="only these question ids, comma-separated (e.g. q001,q029)")
     parser.add_argument("--restart", action="store_true", help="discard saved results first")
     parser.add_argument("--retry-failed", action="store_true", help="run the failed questions again")
+    parser.add_argument("--rerun", action="store_true",
+                        help="run the selected questions again even if they have results")
     parser.add_argument("--pause", type=float, default=0.0, help="seconds to wait between questions")
     args = parser.parse_args(argv)
 
@@ -164,12 +167,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.retry_failed:  # the new result is appended; the last line for a question counts
         done = {qid: record for qid, record in done.items() if record["passed"]}
 
-    questions = load_questions()
+    questions = all_questions = load_questions()
     if args.category:
         questions = [q for q in questions if q["category"] == args.category]
     if args.ids:
         wanted = {i.strip() for i in args.ids.split(",")}
         questions = [q for q in questions if q["id"] in wanted]
+    if args.rerun:  # the new results are appended; the last line for a question counts
+        done = {qid: record for qid, record in done.items() if qid not in {q["id"] for q in questions}}
     todo = [q for q in questions if q["id"] not in done]
     if args.limit is not None:
         todo = todo[: args.limit]
@@ -218,12 +223,14 @@ def main(argv: list[str] | None = None) -> None:
 
     if stopped:
         print(stopped)
-    selected = [_check_from(done[q["id"]]) for q in questions if q["id"] in done]
-    summary = summarise(selected)
-    seconds = [done[q["id"]]["seconds"] for q in questions if q["id"] in done]
+    # The summary always covers the whole set (the latest result of each question), so running a
+    # group again updates the totals instead of replacing them with the group's.
+    finished = [q for q in all_questions if q["id"] in done]
+    summary = summarise([_check_from(done[q["id"]]) for q in finished])
+    seconds = [done[q["id"]]["seconds"] for q in finished]
     if seconds:
         summary["average_seconds"] = round(sum(seconds) / len(seconds), 1)
-    summary["complete"] = len(selected) == len(questions)
+    summary["complete"] = len(finished) == len(all_questions)
     print(json.dumps(summary, indent=2))
     path.with_suffix(".summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
