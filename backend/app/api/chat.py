@@ -15,6 +15,7 @@ from app.rag.pipeline import answer_question
 from app.retrieval.reranker import Reranker
 from app.retrieval.vector_store import VectorStore
 from app.security.access import scope_for_user
+from app.security.rate_limit import question_limiter
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -36,6 +37,13 @@ def ask(
     llm: LLMClient = Depends(get_llm),
     reranker: Reranker | None = Depends(get_reranker),
 ) -> ChatResponse:
+    settings = get_settings()
+    if settings.questions_per_hour and question_limiter.count(str(user.id)) >= settings.questions_per_hour:
+        raise HTTPException(
+            status_code=429,
+            detail=f"You can ask {settings.questions_per_hour} questions per hour. Try again later.",
+        )
+    question_limiter.record_failure(str(user.id))
     question = request.question.strip()
     conversation = (
         _own_conversation(db, user, request.conversation_id)
@@ -44,7 +52,6 @@ def ask(
     )
     # The user's permissions decide what can be searched; computed fresh for every question.
     scope = scope_for_user(db, user)
-    settings = get_settings()
     try:
         answer = answer_question(
             question, scope, embedder=embedder, store=store, llm=llm, reranker=reranker,

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.schemas import PasswordChange, TokenOut, UserOut
 from app.database.audit import audit
 from app.database.models import User
+from app.config import get_settings
 from app.database.session import get_db
 from app.dependencies import get_current_user
 from app.security.passwords import hash_password, password_problem, verify_password
@@ -41,6 +42,20 @@ def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Ses
     return TokenOut(access_token=create_access_token(user.id), user=UserOut.model_validate(user))
 
 
+def _is_demo(user: User) -> bool:
+    demo = get_settings().demo_email.strip().lower()
+    return bool(demo) and user.email.lower() == demo
+
+
+@router.get("/demo-login")
+def demo_login() -> dict[str, str]:
+    """The shared demo account, shown on the login page of a public demo; empty otherwise."""
+    settings = get_settings()
+    if not (settings.demo_show_login and settings.demo_email and settings.demo_password):
+        return {}
+    return {"email": settings.demo_email, "password": settings.demo_password}
+
+
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)) -> User:
     return user
@@ -50,6 +65,8 @@ def me(user: User = Depends(get_current_user)) -> User:
 def change_password(
     body: PasswordChange, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> None:
+    if _is_demo(user):
+        raise HTTPException(status_code=403, detail="The demo account's password cannot be changed.")
     if not verify_password(body.current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect.")
     problem = password_problem(body.new_password)

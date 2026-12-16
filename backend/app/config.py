@@ -38,6 +38,16 @@ class Settings(BaseSettings):
     access_token_minutes: int = 60
     cors_origins: str = "http://localhost:5173"  # comma-separated frontend origins
 
+    # Sites allowed to show the app inside a frame, e.g. "https://huggingface.co" for a Space.
+    # Empty: no site may (the safe default).
+    frame_ancestors: str = ""
+    questions_per_hour: int = 0         # per user; 0 means no limit (protects a shared LLM key)
+
+    # Public demo (docs/huggingface.md): an employee account made at startup by app.demo_setup.
+    demo_email: str = ""
+    demo_password: str = ""
+    demo_show_login: bool = False       # show the demo e-mail and password on the login page
+
     # Uploads
     max_upload_mb: int = 20
     upload_dir: str = ""                # empty: <repository>/uploads

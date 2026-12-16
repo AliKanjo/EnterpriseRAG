@@ -10,11 +10,32 @@ import getpass
 import sys
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.database.audit import audit
 from app.database.models import User
 from app.database.session import get_session_factory
 from app.security.passwords import hash_password, password_problem
+
+
+def save_user(
+    db: Session, email: str, name: str, password: str, *, role: str,
+    department_id: int | None = None, source: str = "cli",
+) -> str:
+    """Create the account, or reset its password, role and department and reactivate it."""
+    email = email.strip().lower()
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    action = "reset"
+    if user is None:
+        user = User(email=email, full_name=name)
+        db.add(user)
+        action = "created"
+    user.role, user.is_active, user.password_hash = role, True, hash_password(password)
+    if department_id is not None:
+        user.department_id = department_id
+    db.flush()
+    audit(db, f"{role}_{action}_from_{source}", actor_id=None, target_type="user", target_id=user.id)
+    return email
 
 
 def main() -> None:
@@ -30,20 +51,10 @@ def main() -> None:
     if problem:
         sys.exit(problem)
 
-    email = args.email.strip().lower()
     with get_session_factory()() as db:
-        user = db.scalar(select(User).where(func.lower(User.email) == email))
-        if user is None:
-            user = User(email=email, full_name=args.name, role="admin", password_hash=hash_password(password))
-            db.add(user)
-            db.flush()
-            audit(db, "admin_created_from_cli", actor_id=None, target_type="user", target_id=user.id)
-        else:
-            user.role, user.is_active, user.password_hash = "admin", True, hash_password(password)
-            audit(db, "admin_reset_from_cli", actor_id=None, target_type="user", target_id=user.id)
+        email = save_user(db, args.email, args.name, password, role="admin", source="cli")
         db.commit()
-        print(f"Administrator ready: {email}")
-
+    print(f"Administrator ready: {email}")
 
 if __name__ == "__main__":
     main()

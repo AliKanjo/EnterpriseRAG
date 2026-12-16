@@ -5,6 +5,8 @@ The application is one Docker image: the React build and the FastAPI API in one 
 reranking models are downloaded into the image at build time, so the container needs internet access
 only for the Groq API.
 
+For a free public demo with the sample documents, see `docs/huggingface.md` (Hugging Face Spaces).
+
 ## With Docker Compose (recommended)
 
 1. Copy `backend/.env.example` to `backend/.env` and set at least `GROQ_API_KEY`, `GROQ_MODEL` and

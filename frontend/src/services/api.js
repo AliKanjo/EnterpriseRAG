@@ -82,6 +82,7 @@ export const api = {
   login: (email, password) =>
     request("/auth/login", { method: "POST", form: new URLSearchParams({ username: email, password }) }),
   me: () => request("/auth/me"),
+  demoLogin: () => request("/auth/demo-login"),
   changePassword: (current_password, new_password) =>
     request("/auth/change-password", { method: "POST", json: { current_password, new_password } }),
 

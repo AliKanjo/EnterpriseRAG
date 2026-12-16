@@ -74,6 +74,9 @@ docker compose exec app python -m app.ingestion.seed_samples
 
 Then open http://localhost:8000. See `docs/deployment.md` for running it on a server.
 
+**Free public demo**: a Hugging Face Space runs it at no cost, with the sample documents and a
+shared demo login. See `docs/huggingface.md`.
+
 ## Evaluation
 
 The evaluation set (`data/eval/questions.jsonl`) has 101 questions over the 11 sample documents: answerable,
@@ -119,6 +122,7 @@ Interactive API documentation: http://localhost:8000/docs (or `/api/docs` behind
 - `frontend/` React web interface (see `frontend/README.md`)
 - `data/sample_documents/` sample company documents (TXT, PDF, DOCX) and their metadata
 - `data/eval/` evaluation questions and saved results
+- `deploy/huggingface/` the two files of the Hugging Face Space (see `docs/huggingface.md`)
 - `scripts/make_sample_documents.py` regenerates the PDF and DOCX samples
 - `tests/` automated tests
 - `docs/` architecture, evaluation, security and deployment notes

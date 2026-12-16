@@ -29,9 +29,15 @@ class LoginLimiter:
             now = time.monotonic()
             self._recent(key, now).append(now)
 
+    def count(self, key: str) -> int:
+        with self._lock:
+            return len(self._recent(key, time.monotonic()))
+
     def reset(self, key: str) -> None:
         with self._lock:
             self._failures.pop(key, None)
 
 
 login_limiter = LoginLimiter()
+# Questions asked per user in the last hour (settings.questions_per_hour); same mechanism.
+question_limiter = LoginLimiter(window_seconds=60 * 60)

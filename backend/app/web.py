@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.config import get_settings
 from app.main import app as api
 from app.main import lifespan as api_lifespan
 
@@ -22,11 +23,29 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 # which inherit this policy, so blob: is allowed for frames and objects (Chrome shows PDFs as one).
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; img-src 'self' data: blob:; frame-src 'self' blob:; object-src 'self' blob:; "
-    "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    "base-uri 'self'; form-action 'self'; frame-ancestors {ancestors}"
 )
 
 
-def create_app(dist: Path = FRONTEND_DIST) -> FastAPI:
+def page_security_headers(frame_ancestors: str = "") -> dict[str, str]:
+    """Headers for the web pages. No other site may show them in a frame, unless named in
+    FRAME_ANCESTORS (a Hugging Face Space is shown inside a frame on huggingface.co)."""
+    ancestors = " ".join(frame_ancestors.replace(",", " ").split())
+    headers = {
+        "Content-Security-Policy": CONTENT_SECURITY_POLICY.format(ancestors=ancestors or "'none'"),
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+    }
+    if not ancestors:
+        headers["X-Frame-Options"] = "DENY"  # for old browsers; it cannot name allowed sites
+    return headers
+
+
+def create_app(dist: Path = FRONTEND_DIST, frame_ancestors: str | None = None) -> FastAPI:
+    if frame_ancestors is None:
+        frame_ancestors = get_settings().frame_ancestors
+    headers = page_security_headers(frame_ancestors)
+
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         async with api_lifespan(api):  # a mounted app's own startup does not run by itself
@@ -39,10 +58,8 @@ def create_app(dist: Path = FRONTEND_DIST) -> FastAPI:
     async def page_headers(request: Request, call_next):
         response = await call_next(request)
         if not request.url.path.startswith("/api"):
-            response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
-            response.headers.setdefault("X-Content-Type-Options", "nosniff")
-            response.headers.setdefault("Referrer-Policy", "no-referrer")
-            response.headers.setdefault("X-Frame-Options", "DENY")
+            for name, value in headers.items():
+                response.headers.setdefault(name, value)
         return response
 
     index = dist / "index.html"

@@ -20,7 +20,7 @@ from app.dependencies import get_embedder, get_reranker, get_vector_store  # noq
 from app.main import app  # noqa: E402
 from app.retrieval.vector_store import VectorStore, make_client  # noqa: E402
 from app.security.passwords import hash_password  # noqa: E402
-from app.security.rate_limit import login_limiter  # noqa: E402
+from app.security.rate_limit import login_limiter, question_limiter  # noqa: E402
 from app.security.tokens import create_access_token  # noqa: E402
 
 PASSWORD = "Correct-Horse-42"
@@ -103,6 +103,7 @@ def _override_dependencies(fake_embedder, memory_store, session_factory, tmp_pat
     monkeypatch.setattr("app.api.documents.get_session_factory", lambda: session_factory)
     monkeypatch.setattr(get_settings(), "upload_dir", str(tmp_path / "uploads"))
     login_limiter._failures.clear()
+    question_limiter._failures.clear()
     yield
     app.dependency_overrides.clear()
 

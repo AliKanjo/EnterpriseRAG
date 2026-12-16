@@ -107,3 +107,18 @@ source, a citation or a conflict must be allowed. The tests also check that:
 - In production (`ENVIRONMENT=production`) the app refuses to start without a `JWT_SECRET` of 32+ characters.
 - The app serves plain HTTP and must be put behind HTTPS (see `docs/deployment.md`).
 - A provider rate limit gives users a clear "try again later" message (HTTP 429) instead of a server error.
+
+## Public demo
+
+The Hugging Face Space (`docs/huggingface.md`) is reachable by anyone, so it adds a few limits:
+
+- The demo login is published on purpose. It is an ordinary employee of the HR department, so
+  it sees only what such an employee may see. Its password cannot be changed through the app
+  (403), so no visitor can lock the others out.
+- Each user can ask `QUESTIONS_PER_HOUR` questions per hour (20 in the Space), which keeps one
+  visitor from using up the Groq key. Like the login limit, it is kept in memory.
+- The Space shows the app inside a frame on huggingface.co, so `FRAME_ANCESTORS` names that site
+  in the Content-Security-Policy. Every other site is still refused. Without the setting, no site
+  may frame the app and X-Frame-Options is DENY.
+- Secrets (Groq key, admin password) are Space secrets, never in the Space's files. When
+  `JWT_SECRET` is not set, a new one is generated at each start.
