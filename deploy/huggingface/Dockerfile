@@ -23,7 +23,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HF_HOME=/models
 WORKDIR /app/backend
 
-# CPU-only PyTorch: the free Space has no GPU, and this keeps the image about 2 GB smaller.
+# CPU-only PyTorch: the basic Space has no GPU, and this keeps the image about 2 GB smaller.
 COPY --from=source /src/backend/requirements.txt ./
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 RUN pip install torch --index-url "$TORCH_INDEX" && pip install -r requirements.txt

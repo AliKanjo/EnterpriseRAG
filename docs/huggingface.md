@@ -3,7 +3,7 @@
 A Hugging Face Space runs the whole app at an address anyone can open.
 It suits a demo for a CV or a portfolio.
 
-Cost: Docker Spaces are no longer free. Since late 2026, Hugging Face asks for a PRO
+Cost: Docker Spaces are no longer free. Hugging Face now asks for a PRO
 subscription to host a Docker or Gradio Space, even on the basic CPU hardware; creating
 one without it fails with "402 Payment Required". Only static Spaces (plain web pages,
 no server) stay free, and this app needs a server.
@@ -13,7 +13,7 @@ It does not suit real company documents:
 - The basic hardware has no lasting storage. Every restart (after a rebuild, or after the Space
   wakes from sleep) starts again with the 11 sample documents. Uploads, extra users and chat
   history are lost.
-- A free Space sleeps after about 48 hours without visitors. The next visitor wakes it,
+- A basic Space sleeps after about 48 hours without visitors. The next visitor wakes it,
   which takes a minute or two.
 - The Space is public, so anyone can open the login page. Only people who log in can ask
   questions, and each person can ask 20 questions per hour (QUESTIONS_PER_HOUR), so your
