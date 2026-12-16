@@ -74,6 +74,9 @@ docker compose exec app python -m app.ingestion.seed_samples
 
 Then open http://localhost:8000. See `docs/deployment.md` for running it on a server.
 
+**Share from your computer** (free): a Cloudflare quick tunnel gives the running app a public
+link, with a shared demo login. See `docs/share-from-pc.md`.
+
 **Public demo**: a Hugging Face Space runs it with the sample documents and a shared demo
 login (Docker Spaces need a Hugging Face PRO subscription). See `docs/huggingface.md`.
 
