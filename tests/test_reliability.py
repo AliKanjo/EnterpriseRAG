@@ -197,3 +197,24 @@ def test_answer_prompt_covers_facts_in_passing_and_conditional_rules():
     # "Can I fly business class?" was refused although the rule depends on flight length.
     assert "mentioned in passing" in SYSTEM_PROMPT
     assert "condition" in SYSTEM_PROMPT and "condition" in EVIDENCE_PROMPT
+
+
+def test_quotes_with_typographic_hyphens_and_spaces_still_match():
+    # Found with gpt-oss: it writes "six‑month" with a non-breaking hyphen (U+2011), so a correct
+    # quote failed the citation check and the probation conflict ended in a refusal.
+    from app.rag.citations import quote_in_source
+
+    source = "may be taken after\nthe completion of the six-month probation period."
+    for quote in ("six‑month probation period", "six–month probation period",
+                  "six-month probation period", "the six‐month probation period."):
+        assert quote_in_source(quote, source), quote
+    assert not quote_in_source("seven-month probation period", source)
+
+
+def test_checks_accept_applied_rules_and_combined_facts():
+    # Found with gpt-oss: a correct conditional answer (business class) was rejected by the claim
+    # check, and "customer data on a USB stick" was refused because the answer needs two sentences.
+    assert "applying a rule to the employee's question" in VERIFY_PROMPT
+    assert "mentions in passing" in VERIFY_PROMPT
+    assert "combined across sentences or sources" in EVIDENCE_PROMPT
+    assert "cites each of them" in SYSTEM_PROMPT

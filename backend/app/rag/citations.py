@@ -1,10 +1,17 @@
 """Checking that a quoted passage really appears in its source."""
 
 import re
+import unicodedata
+
+# Models often write typographic characters: a non-breaking hyphen in "six‑month", an en dash, a
+# narrow no-break space. Quotes are compared after mapping them to their plain forms.
+_DASHES = re.compile("[\u2010\u2011\u2012\u2013\u2014\u2212]")
 
 
 def _normalise(text: str) -> str:
-    text = text.lower().replace("“", '"').replace("”", '"').replace("’", "'")
+    text = unicodedata.normalize("NFKC", text)
+    text = _DASHES.sub("-", text)
+    text = text.lower().replace("“", '"').replace("”", '"').replace("’", "'").replace("‘", "'")
     text = re.sub(r"\s+", " ", text)
     return text.strip(" .\"'…")
 

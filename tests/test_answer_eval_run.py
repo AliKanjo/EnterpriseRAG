@@ -76,3 +76,17 @@ def test_retry_failed_runs_only_failed_questions_again(setup):
     assert [r["id"] for r in lines] == ["q17", "q18", "q17"]  # only q17 ran again
     summary = json.loads(results.with_suffix(".summary.json").read_text())
     assert summary["overall"] == 1.0  # the new q17 result replaced the old one
+
+
+def test_report_shows_only_the_latest_result_of_each_question(setup, capsys, monkeypatch):
+    from app.evaluation import report
+
+    _, results = setup
+    monkeypatch.setattr(report, "RESULTS_DIR", results.parent)
+    base = {"category": "answerable", "problems": ["x"], "question": "?", "status": "answered", "answer": "",
+            "citations": [], "conflicts": [], "steps": []}
+    lines = [{**base, "id": "q1", "passed": False}, {**base, "id": "q2", "passed": True},
+             {**base, "id": "q1", "passed": True}]
+    results.write_text("".join(json.dumps(r) + "\n" for r in lines))
+    report.main()
+    assert "0 failed of 2" in capsys.readouterr().out

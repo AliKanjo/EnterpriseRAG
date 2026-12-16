@@ -26,7 +26,12 @@ def main() -> None:
         if summary.exists():
             for key, value in json.loads(summary.read_text()).items():
                 print(f"{key}: {value}")
-        records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        latest: dict[str, dict] = {}  # a question run again has a newer line; the last one counts
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                record = json.loads(line)
+                latest[record["id"]] = record
+        records = list(latest.values())
         failed = [r for r in records if not r["passed"]]
         print(f"\n{len(failed)} failed of {len(records)}\n")
         for r in failed:
