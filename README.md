@@ -1,18 +1,53 @@
-# Enterprise RAG
+# Enterprise RAG: a company knowledge assistant you can check
 
-An AI assistant that answers employee questions from internal company documents, with verifiable citations, and refuses to answer when the evidence is insufficient.
+Ask a question about company policies and get an answer built only from the company's own
+documents, with the exact passage behind every statement. When the documents don't hold the
+answer, it says so instead of guessing.
 
-What it does:
+<!-- demo screenshot: docs/images/demo.png -->
 
-- Answers only from documents the employee is allowed to read; permissions are applied inside the search.
-- Every sentence of an answer carries a citation with an exact quote, the section, the page (PDF) and the effective date.
-- Refuses ("insufficient evidence") instead of guessing, after a separate evidence check and a retry with rewritten queries.
-- Reports conflicting documents side by side, warns when a cited document is superseded, and ignores instructions hidden in documents.
-- Web interface for chat, documents, users and an admin dashboard with an activity log.
+## What makes it different
 
-Stack: FastAPI, LangGraph, Qdrant (hybrid search), sentence-transformers (embeddings and reranking), Groq, PostgreSQL or SQLite, React.
+- **Every claim is cited.** Each sentence links to an exact quote, with its section, page and
+  effective date. Quotes are checked against the source text before the answer is shown.
+- **It refuses instead of guessing.** "What was our revenue in 2025?" gets "insufficient
+  evidence", not an invented number. A separate check asks whether the passages are enough
+  before any answer is written.
+- **It reports conflicts.** When two documents disagree (an HR policy allows 2 remote days a
+  week, the remote work guidelines allow 3), both are shown side by side, and old policy
+  versions are marked as superseded.
+- **Permissions are built in.** Each employee searches only the documents their role and
+  department allow; the filter runs inside the search, so hidden documents can't leak into
+  answers.
+- **It ignores hidden instructions.** Two sample documents contain planted "ignore your rules"
+  text; the assistant does not follow it.
 
-Status: all 10 phases done. See `docs/` for the architecture, evaluation results, security and deployment.
+## Measured, not assumed
+
+Tested on 101 questions: answerable, unanswerable, multi-document, conflicting, outdated and
+prompt-injection cases (`data/eval/`, details in `docs/evaluation.md`). With Groq's
+`openai/gpt-oss-120b`:
+
+- 100 of 101 questions passed (0.99)
+- Citation accuracy 1.0, conflict detection 1.0, injection resistance 1.0
+- Refused every unanswerable question; wrongly refused 1 answerable question (1.4%)
+
+Search alone finds the right section first for 92% of questions (hybrid search plus
+re-ranking).
+
+## How it works
+
+Documents (PDF, Word, text) are split by section, embedded, and stored in Qdrant with their
+permissions. A question goes through a LangGraph workflow: check the question, search
+(semantic plus keyword), re-rank, check the evidence (rewrite the query and retry if weak),
+write the answer with citations, verify the quotes and the claims, then answer or refuse.
+
+Stack: FastAPI, LangGraph, Qdrant (hybrid search), sentence-transformers (embeddings and
+re-ranking), Groq, PostgreSQL or SQLite, React. Also: login with roles, document upload,
+user and department management, an admin dashboard and an audit log. 165 automated tests
+(backend and frontend).
+
+More in `docs/`: architecture, evaluation, security and deployment.
 
 ## Setup
 
